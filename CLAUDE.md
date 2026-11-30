@@ -21,14 +21,13 @@ Tablas `productos`, `fuentes`, `actualizaciones`, `config`, `publico`: todas `(i
 - `fuentes`: documentos de proveedores con reglas "código del documento = mi SKU". `actualizaciones`: revisiones de precios pendientes/aplicadas (flujo: cargar documento → revisar → aplicar).
 - `usuarios` (tabla aparte): emails habilitados. Sólo esos ven datos (RLS con `autorizado()`).
 
-## Pasos pendientes para publicar
-1. Crear proyecto en Supabase (región São Paulo, plan Free). Correr `schema.sql` y después `seed.sql`.
-2. En Supabase → Authentication → Sign In / Providers: desactivar "Allow new users to sign up".
-3. En Authentication → URL Configuration: poner como Site URL la dirección final de la web (y agregarla a Redirect URLs), para que funcionen la invitación y "me olvidé la contraseña".
-4. Completar `config.js` con la Project URL y la anon key (Settings → API).
-5. Subir esta carpeta al repo `casi-precios` en GitHub y publicar: GitHub Pages si el repo es público, o Vercel (gratis) si es privado. Es un sitio estático: no hay build.
-6. Dar acceso al dueño: insertar su email en `public.usuarios` e invitarlo desde Authentication → Users → "Invite user". Él elige su contraseña desde el mail.
-7. Probar: login, lista con 339 productos, marcar sin stock, exportar Excel, lista pública.
+## Publicación (hecha el 2026-11-30)
+- Web: https://casi-ar.github.io/casi-precios/ (GitHub Pages, rama `main`, raíz). Lista pública: `publica.html`.
+- GitHub: cuenta `casi-ar`, repo público `casi-ar/casi-precios`. Esta carpeta tiene git configurado SOLO para esa cuenta (user/email locales y remote `https://casi-ar@github.com/...`). No usar la cuenta del gym.
+- Supabase: proyecto `alnudztgyaotiayuylod` (São Paulo, Free), org CASI. Se corrió `supabase/instalar-todo.sql` (schema + seed + usuario) y `supabase/permisos.sql` (GRANTs: los proyectos nuevos no los dan solos).
+- `data/`, `supabase/seed.sql` e `instalar-todo.sql` NO se suben (costos y Excel del cliente): están en `.gitignore`.
+- Usuario habilitado: casi.ar.ig@gmail.com. Para sumar a alguien: insertar su email en `public.usuarios` + Authentication → Users → invitar.
+- Para publicar cambios: commit y `git push` en esta carpeta; Pages se actualiza solo en 1-2 minutos.
 
 ## Avisos
 - No subir a GitHub nada con contraseñas. La anon key de Supabase sí puede ir en `config.js` (es pública por diseño; la seguridad la dan el login y RLS). La service_role key NUNCA va en el código.
