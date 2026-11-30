@@ -1,0 +1,5 @@
+# Datos internos (costos, márgenes, Excel del cliente): NO van al repo público.
+# Ya se cargan en Supabase con los archivos SQL, que quedan sólo en esta compu.
+data/
+supabase/seed.sql
+supabase/instalar-todo.sql
