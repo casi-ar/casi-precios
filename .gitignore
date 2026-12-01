@@ -5,3 +5,4 @@ supabase/seed.sql
 supabase/instalar-todo.sql
 supabase/acceso-web.sql
 supabase/acentos-lista.sql
+supabase/acceso-backup.sql

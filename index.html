@@ -215,6 +215,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
     <select id="redondeo" aria-label="Redondeo del precio" style="width:auto"><option value="0">Sin redondeo</option><option value="1">Redondear a $1</option><option value="10">Redondear a $10</option><option value="100">Redondear a $100</option></select>
     <button class="pri" id="bNuevo">+ Producto</button>
     <button id="bImport">Importar Excel</button>
+    <button id="bCatalogo" data-catalogo title="Catálogo con los productos publicados en la web, siempre actualizado">Catálogo PDF</button>
     <input type="file" id="fileImport" accept=".xlsx,.xls,.csv,.ods" hidden>
   </div>
   <div class="card tcard">
@@ -337,6 +338,8 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script src="acentos.js"></script>
+<script>/* Catálogo PDF: el generador y los datos vienen de la web de CASI */
+if(window.CASI_CONFIG&&CASI_CONFIG.webUrl){const s=document.createElement('script');s.src=CASI_CONFIG.webUrl.replace(/\/$/,'')+'/js/catalogo.js?v=1';s.defer=true;document.head.appendChild(s)}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 {
