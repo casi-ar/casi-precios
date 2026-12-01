@@ -424,7 +424,7 @@ function filtrados(){const q=$('#q').value.trim().toLowerCase(),c=$('#fCat').val
 function fotoDe(p){const f=S.fotos&&S.fotos[p.codigo];if(!f)return '<span class="nofoto" title="Sin foto en la web"></span>';
   const img=`<img src="${esc(f.foto)}" alt="" loading="lazy" width="44" height="44">`;
   return f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener" title="Ver en la web" onclick="event.stopPropagation()">${img}</a>`:img}
-async function cargarFotos(){if(!CFG.webUrl)return;try{const r=await fetch(CFG.webUrl.replace(//$/,'')+'/api/fotos-lista');if(r.ok){S.fotos=await r.json();if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
+async function cargarFotos(){if(!CFG.webUrl)return;try{const r=await fetch(CFG.webUrl.replace(/\/$/,'')+'/api/fotos-lista');if(r.ok){S.fotos=await r.json();if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
 function renderLista(){
   const cs=$('#fCat').value;
   $('#fCat').innerHTML=opciones(unicos('categoria'),cs,'Todas las categorías');
