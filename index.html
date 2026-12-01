@@ -336,6 +336,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
+<script src="acentos.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 {
@@ -522,7 +523,7 @@ function editarProducto(id,borrador){
   $('#fProd').onsubmit=async e=>{e.preventDefault();
     let cod=$('#pCod').value.trim();if(!cod)cod=nextSku($('#pCat').value.trim()||'General');const nid=idDe(cod);
     if(nid!==id&&S.productos.some(x=>x.id===nid)){toast('Ya existe un producto con ese SKU');return}
-    const d={...(id?p:{}),codigo:cod,descripcion:$('#pDesc').value.trim(),unidad:$('#pUni').value.trim(),categoria:$('#pCat').value.trim(),linea:$('#pLin').value.trim(),margenEsp:parseNum($('#pMargE').value),
+    const d={...(id?p:{}),codigo:cod,descripcion:acentuar($('#pDesc').value.trim()),unidad:$('#pUni').value.trim(),categoria:$('#pCat').value.trim(),linea:$('#pLin').value.trim(),margenEsp:parseNum($('#pMargE').value),
       moneda:$('#pMon').value,costo:parseNum($('#pCosto').value),margen:parseNum($('#pMarg').value),dolar:parseNum($('#pDol').value),precio:parseNum($('#pPrecio').value),actualizado:nowISO()};
     delete d.id;
     if(!id&&!e.submitter?.dataset.forzar){const par=parecidos(d.descripcion);if(par.length){avisoRepetido(d,nid,par);return}}
@@ -551,7 +552,7 @@ $('#fileImport').onchange=async e=>{const f=e.target.files[0];e.target.value='';
     const m={codigo:col(/c[oó]d/),descripcion:col(/desc|producto|art[ií]culo|nombre|detalle/),categoria:col(/categ|rubro|familia/),unidad:col(/unid|present|emp/),moneda:col(/moneda/),
       costoUSD:col(/costo.*(us|d[oó]l|u\$s)/),costo:col(/costo/,/us|d[oó]l|u\$s/),margen:col(/margen|ganan/),dolar:col(/^d[oó]lar$|valor.*d[oó]lar|cotiz/),precio:col(/precio|venta|lista/,/costo|us|d[oó]l|u\$s|iva/)};
     const items=rows.slice(hi+1).filter(r=>m.codigo>-1&&String(r[m.codigo]).trim()).map(r=>{const o={codigo:String(r[m.codigo]).trim()};
-      ['descripcion','categoria','unidad'].forEach(k=>{if(m[k]>-1)o[k]=String(r[m[k]]).trim()});
+      ['descripcion','categoria','unidad'].forEach(k=>{if(m[k]>-1)o[k]=k==='descripcion'?acentuar(String(r[m[k]]).trim()):String(r[m[k]]).trim()});
       const n=k=>m[k]>-1?parseNum(r[m[k]]):null;
       const cA=n('costo'),cU=n('costoUSD');
       if(cU!=null&&(cA==null||(m.moneda>-1&&/us|d[oó]l/i.test(String(r[m.moneda]))))){o.costo=cU;o.moneda='USD'}else if(cA!=null){o.costo=cA;o.moneda='ARS'}
