@@ -430,14 +430,15 @@ function filtrados(){const q=$('#q').value.trim().toLowerCase(),c=$('#fCat').val
   return S.productos.filter(p=>!p.sinStock&&(!c||p.categoria===c)&&(!S.soloSinFoto||sinFoto(p))&&(!q||[p.codigo,p.descripcion,p.categoria,p.linea].some(x=>String(x??'').toLowerCase().includes(q))))
    .sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}))}
 // Fotos: vienen de la web de CASI para los productos vinculados por SKU. También se suben desde acá.
-const WEB=(CFG.webUrl||'').replace(/\/$/,'');
+// Dirección de la web (se lee de config.js en el momento: CFG se define más abajo en este archivo)
+const webBase=()=>((window.CASI_CONFIG&&window.CASI_CONFIG.webUrl)||'').replace(/\/$/,'');
 const sinFoto=p=>S.fotosOk&&!(S.fotos&&S.fotos[p.codigo])&&!(S.noWeb&&S.noWeb.has(p.codigo));
 function fotoDe(p){const f=S.fotos&&S.fotos[p.codigo];
   if(!f){if(S.noWeb&&S.noWeb.has(p.codigo))return '<span class="nofoto noweb" title="No va en la web"></span>';
     return `<button type="button" class="nofoto" data-subir-foto="${esc(p.codigo)}" title="Subir foto (se publica en la web)">+</button>`}
   const img=`<img src="${esc(f.foto)}" alt="" loading="lazy" width="44" height="44">`;
   return f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener" title="Ver en la web" onclick="event.stopPropagation()">${img}</a>`:img}
-async function cargarFotos(){if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;S.noWeb=new Set(j.noWeb||[]);S.fotosOk=true;if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
+async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;S.noWeb=new Set(j.noWeb||[]);S.fotosOk=true;if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
 // Achica la foto en el navegador (WebP grande y chica) antes de subirla
 async function aWebp(file,max,q){const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});const k=Math.min(1,max/Math.max(bmp.width,bmp.height));
   const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
@@ -445,7 +446,7 @@ async function aWebp(file,max,q){const bmp=await createImageBitmap(file,{imageOr
   return new File([b],'foto.'+(b.type==='image/webp'?'webp':'jpg'),{type:b.type})}
 // Sube la foto a la web: el producto se crea (si hace falta) y se publica solo
 async function subirFoto(sku,file){
-  if(!WEB)throw new Error('Falta configurar la web');
+  const WEB=webBase();if(!WEB)throw new Error('Falta configurar la web');
   const {data}=await sb.auth.getSession();const token=data&&data.session&&data.session.access_token;if(!token)throw new Error('Volvé a ingresar');
   const fd=new FormData();fd.append('sku',sku);fd.append('foto',await aWebp(file,1600,0.84));fd.append('foto_sm',await aWebp(file,600,0.8));
   const r=await fetch(WEB+'/api/lista/foto',{method:'POST',headers:{Authorization:'Bearer '+token},body:fd});
