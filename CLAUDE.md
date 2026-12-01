@@ -29,6 +29,11 @@ Tablas `productos`, `fuentes`, `actualizaciones`, `config`, `publico`: todas `(i
 - Usuario habilitado: casi.ar.ig@gmail.com. Para sumar a alguien: insertar su email en `public.usuarios` + Authentication → Users → invitar.
 - Para publicar cambios: commit y `git push` en esta carpeta; Pages se actualiza solo en 1-2 minutos.
 
+## Vínculo con la web de CASI
+- La web (Cloudflare, repo local `Downloads/casi-web`) lee de esta lista SKU, descripción, categoría y sin stock (función `lista_para_web`, ver `supabase/acceso-web.sql`, gitignored porque tiene la clave). Manda la lista: nombre y código se editan acá.
+- `acentos.js`: corrige tildes y errores de tipeo al guardar/importar productos.
+- Columna Foto: sale de `webUrl` (config.js) + `/api/fotos-lista`.
+
 ## Avisos
 - No subir a GitHub nada con contraseñas. La anon key de Supabase sí puede ir en `config.js` (es pública por diseño; la seguridad la dan el login y RLS). La service_role key NUNCA va en el código.
 - Plan Free de Supabase: el proyecto se pausa tras 7 días sin uso; se reactiva desde el panel.
