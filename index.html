@@ -124,6 +124,7 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 td.sep,th.sep{border-left:1px solid var(--line)}
 tbody tr.click{cursor:pointer;transition:background .12s}
 tbody tr.click:hover{background:var(--tint)}
+td.fotoc,th.fotoc{width:56px;padding-left:4px;padding-right:4px}td.fotoc img{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--line);display:block}.nofoto{display:block;width:44px;height:44px;border-radius:8px;border:1px dashed var(--line)}
 .code{font-family:ui-monospace,Menlo,monospace;font-size:13px;white-space:nowrap;background:var(--tint);color:var(--tint-ink);padding:3px 8px;border-radius:6px;font-weight:600}
 .desc{min-width:220px}td.fch{white-space:nowrap}.desc b{font-weight:600;display:block}
 .desc small{color:var(--muted);font-size:13px}
@@ -218,8 +219,8 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
   </div>
   <div class="card tcard">
     <div class="scroll"><table class="stack"><thead>
-      <tr><th colspan="3"></th><th colspan="2" class="grp sep"><span>Costo</span></th><th class="sep"></th><th></th><th colspan="2" class="grp pv sep"><span>Precio regular</span></th><th colspan="2" class="grp sep"><span>Precio especial</span></th><th class="sep"></th></tr>
-      <tr><th class="chk"><input type="checkbox" id="chkTodos" aria-label="Seleccionar todos los de la lista"></th><th>SKU</th><th>Descripción</th><th class="n sep">Pesos</th><th class="n">Dólares</th><th class="n sep">Dólar</th><th class="n">Margen</th><th class="n sep">Pesos</th><th class="n">Dólares</th><th class="n sep">Pesos</th><th class="n">Dólares</th><th class="sep">Actualizado</th></tr>
+      <tr><th colspan="4"></th><th colspan="2" class="grp sep"><span>Costo</span></th><th class="sep"></th><th></th><th colspan="2" class="grp pv sep"><span>Precio regular</span></th><th colspan="2" class="grp sep"><span>Precio especial</span></th><th class="sep"></th></tr>
+      <tr><th class="chk"><input type="checkbox" id="chkTodos" aria-label="Seleccionar todos los de la lista"></th><th>SKU</th><th class="fotoc">Foto</th><th>Descripción</th><th class="n sep">Pesos</th><th class="n">Dólares</th><th class="n sep">Dólar</th><th class="n">Margen</th><th class="n sep">Pesos</th><th class="n">Dólares</th><th class="n sep">Pesos</th><th class="n">Dólares</th><th class="sep">Actualizado</th></tr>
     </thead><tbody id="tbLista"></tbody></table></div>
     <div id="masLista"></div>
     <div class="foot"><span id="pieLista"></span><span>Tildá para marcar sin stock · tocá un producto para editarlo</span></div>
@@ -419,19 +420,24 @@ $('#dolar').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
 function filtrados(){const q=$('#q').value.trim().toLowerCase(),c=$('#fCat').value;
   return S.productos.filter(p=>!p.sinStock&&(!c||p.categoria===c)&&(!q||[p.codigo,p.descripcion,p.categoria,p.linea].some(x=>String(x??'').toLowerCase().includes(q))))
    .sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}))}
+// Fotos: vienen de la web de CASI para los productos vinculados por SKU
+function fotoDe(p){const f=S.fotos&&S.fotos[p.codigo];if(!f)return '<span class="nofoto" title="Sin foto en la web"></span>';
+  const img=`<img src="${esc(f.foto)}" alt="" loading="lazy" width="44" height="44">`;
+  return f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener" title="Ver en la web" onclick="event.stopPropagation()">${img}</a>`:img}
+async function cargarFotos(){if(!CFG.webUrl)return;try{const r=await fetch(CFG.webUrl.replace(//$/,'')+'/api/fotos-lista');if(r.ok){S.fotos=await r.json();if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
 function renderLista(){
   const cs=$('#fCat').value;
   $('#fCat').innerHTML=opciones(unicos('categoria'),cs,'Todas las categorías');
   $('#redondeo').value=String(S.cfg.redondeo||0);
   const f=filtrados(),vis=f.slice(0,S.limite);
   $('#tbLista').innerHTML=vis.length?vis.map(p=>{const pv=precioDe(p),enUsd=p.moneda==='USD',propio=+p.dolar>0;
-    return `<tr class="click${S.sel.has(p.id)?' sel':''}" data-id="${esc(p.id)}" tabindex="0"><td class="chk" data-lab="Elegir"><input type="checkbox" data-sel="${esc(p.id)}" aria-label="Elegir ${esc(p.codigo)}"${S.sel.has(p.id)?' checked':''}></td><td><span class="code">${esc(p.codigo)}</span></td>
+    return `<tr class="click${S.sel.has(p.id)?' sel':''}" data-id="${esc(p.id)}" tabindex="0"><td class="chk" data-lab="Elegir"><input type="checkbox" data-sel="${esc(p.id)}" aria-label="Elegir ${esc(p.codigo)}"${S.sel.has(p.id)?' checked':''}></td><td><span class="code">${esc(p.codigo)}</span></td><td class="fotoc" data-lab="Foto">${fotoDe(p)}</td>
     <td class="desc"><b>${esc(p.descripcion)}</b><small>${[p.categoria,p.linea,p.unidad].filter(Boolean).map(esc).join(' · ')}</small></td>
     <td class="n sep ${enUsd?'conv':''}" data-lab="Costo pesos">${money(costoARS(p))}</td><td class="n ${enUsd?'':'conv'}" data-lab="Costo dólares">${usd(costoUSD(p))}</td>
     <td class="n sep" data-lab="Dólar">${money(dolarDe(p))}${propio?' <span class="tag cel">propio</span>':''}</td><td class="n" data-lab="Margen">${vacio(p.margen)?'—':fmt(p.margen,0)+'%'}${margenEspDe(p)!=null&&!vacio(p.margen)?' <span class="muted small">/ '+fmt(margenEspDe(p),0)+'%</span>':''}</td>
     <td class="n sep pv" data-lab="Regular pesos">${money(pv)}</td><td class="n" data-lab="Regular dólares">${usd(precioUSD(p))}</td><td class="n sep" data-lab="Especial pesos">${money(precioEspDe(p))}</td><td class="n" data-lab="Especial dólares">${usd(precioEspUSD(p))}</td>
     <td class="sep small muted fch" data-lab="Actualizado">${fecha(p.actualizado)}</td></tr>`}).join('')
-    :`<tr><td colspan="12" class="empty">${S.productos.length?'Nada coincide con la búsqueda.':'Todavía no hay productos. Importá tu Excel o agregalos a mano.'}</td></tr>`;
+    :`<tr><td colspan="13" class="empty">${S.productos.length?'Nada coincide con la búsqueda.':'Todavía no hay productos. Importá tu Excel o agregalos a mano.'}</td></tr>`;
   $('#masLista').innerHTML=f.length>S.limite?`<div style="text-align:center;padding:14px"><button id="bMas">Mostrar más (${f.length-S.limite} restantes)</button></div>`:'';
   const act=S.productos.filter(p=>!p.sinStock);const ct=$('#chkTodos');ct.checked=f.length>0&&f.every(p=>S.sel.has(p.id));ct.indeterminate=!ct.checked&&f.some(p=>S.sel.has(p.id));
   $('#pieLista').textContent=`${f.length} de ${act.length} productos activos · el costo cargado va en negro, el convertido en gris · margen regular / especial · ${act.filter(p=>precioDe(p)==null).length} sin precio cargado`}
@@ -880,7 +886,7 @@ async function iniciar(){if(iniciado)return;iniciado=true;
     if(!ok){pantallaLogin('entrar','Tu usuario todavía no está habilitado para ver la lista. Pedile acceso al administrador.');$('#login').hidden=false;await sb.auth.signOut({scope:'local'});iniciado=false;return}}
   catch(er){$('#status').textContent='No pude verificar tu usuario: '+(er.message||er);iniciado=false;return}
   const timer=setTimeout(()=>{if(!S.ok)$('#status').textContent='No puedo conectar con los datos todavía. Si sigue así, recargá la página.'},10000);
-  const db=crearDB(sb);S.db=db;S.dl=descargas;S.canWrite=true;
+  const db=crearDB(sb);S.db=db;cargarFotos();S.dl=descargas;S.canWrite=true;
   $('#pubLink').textContent=location.origin+location.pathname.replace(/[^/]*$/,'')+'publica.html';$('#pubLink').href='publica.html';
   const err=e=>{clearTimeout(timer);$('#status').textContent='Error al leer los datos ('+(e&&(e.message||e.code)||'desconocido')+').'};
   const listo=()=>{S.ok=true;clearTimeout(timer);$('#status').textContent='Guardado en la nube · los cambios se ven al instante en cualquier compu'};

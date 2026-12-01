@@ -3,3 +3,4 @@
 data/
 supabase/seed.sql
 supabase/instalar-todo.sql
+supabase/acceso-web.sql
