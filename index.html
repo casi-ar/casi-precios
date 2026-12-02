@@ -124,6 +124,7 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 td.sep,th.sep{border-left:1px solid var(--line)}
 tbody tr.click{cursor:pointer;transition:background .12s}
 tbody tr.click:hover{background:var(--tint)}
+td.marcac{white-space:nowrap;font-size:12.5px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
 td.fotoc,th.fotoc{width:56px;padding-left:4px;padding-right:4px}td.fotoc img{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--line);display:block}.nofoto{display:block;width:44px;height:44px;border-radius:8px;border:1px dashed var(--line)}
 button.nofoto{padding:0;min-height:0;background:transparent;color:var(--muted);font-size:20px;line-height:1;cursor:pointer}button.nofoto:hover{border-color:var(--brand);color:var(--brand);border-style:solid}
 .nofoto.noweb{border-style:dotted;opacity:.4}
@@ -225,8 +226,8 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
   <div id="avisoFotos"></div>
   <div class="card tcard">
     <div class="scroll"><table class="stack"><thead>
-      <tr><th colspan="4"></th><th colspan="2" class="grp sep"><span>Costo</span></th><th class="sep"></th><th></th><th colspan="2" class="grp pv sep"><span>Precio regular</span></th><th colspan="2" class="grp sep"><span>Precio especial</span></th><th class="sep"></th></tr>
-      <tr><th class="chk"><input type="checkbox" id="chkTodos" aria-label="Seleccionar todos los de la lista"></th><th>SKU</th><th class="fotoc">Foto</th><th>Descripción</th><th class="n sep">Pesos</th><th class="n">Dólares</th><th class="n sep">Dólar</th><th class="n">Margen</th><th class="n sep">Pesos</th><th class="n">Dólares</th><th class="n sep">Pesos</th><th class="n">Dólares</th><th class="sep">Actualizado</th></tr>
+      <tr><th colspan="5"></th><th colspan="2" class="grp sep"><span>Costo</span></th><th class="sep"></th><th></th><th colspan="2" class="grp pv sep"><span>Precio regular</span></th><th colspan="2" class="grp sep"><span>Precio especial</span></th><th class="sep"></th></tr>
+      <tr><th class="chk"><input type="checkbox" id="chkTodos" aria-label="Seleccionar todos los de la lista"></th><th>SKU</th><th class="fotoc">Foto</th><th>Descripción</th><th class="marcac">Marca</th><th class="n sep">Pesos</th><th class="n">Dólares</th><th class="n sep">Dólar</th><th class="n">Margen</th><th class="n sep">Pesos</th><th class="n">Dólares</th><th class="n sep">Pesos</th><th class="n">Dólares</th><th class="sep">Actualizado</th></tr>
     </thead><tbody id="tbLista"></tbody></table></div>
     <div id="masLista"></div>
     <div class="foot"><span id="pieLista"></span><span>Tildá para marcar sin stock · tocá un producto para editarlo</span></div>
@@ -344,7 +345,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 <script src="config.js"></script>
 <script src="acentos.js"></script>
 <script>/* Catálogo PDF: el generador y los datos vienen de la web de CASI */
-if(window.CASI_CONFIG&&CASI_CONFIG.webUrl){const s=document.createElement('script');s.src=CASI_CONFIG.webUrl.replace(/\/$/,'')+'/js/catalogo.js?v=2';s.defer=true;document.head.appendChild(s)}</script>
+if(window.CASI_CONFIG&&CASI_CONFIG.webUrl){const s=document.createElement('script');s.src=CASI_CONFIG.webUrl.replace(/\/$/,'')+'/js/catalogo.js?v=3';s.defer=true;document.head.appendChild(s)}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 {
@@ -438,7 +439,9 @@ function fotoDe(p){const f=S.fotos&&S.fotos[p.codigo];
     return `<button type="button" class="nofoto" data-subir-foto="${esc(p.codigo)}" title="Subir foto (se publica en la web)">+</button>`}
   const img=`<img src="${esc(f.foto)}" alt="" loading="lazy" width="44" height="44">`;
   return f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener" title="Ver en la web" onclick="event.stopPropagation()">${img}</a>`:img}
-async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;S.noWeb=new Set(j.noWeb||[]);S.fotosOk=true;if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
+async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;S.marcas=j.marcas||{};S.noWeb=new Set(j.noWeb||[]);S.fotosOk=true;if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
+// Marca del producto: viene de la web (se carga en el panel, junto con el logo de la marca)
+function marcaDe(p){return (S.marcas&&S.marcas[p.codigo])||''}
 // Achica la foto en el navegador (WebP grande y chica) antes de subirla
 async function aWebp(file,max,q){const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});const k=Math.min(1,max/Math.max(bmp.width,bmp.height));
   const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
@@ -472,11 +475,12 @@ function renderLista(){
   $('#tbLista').innerHTML=vis.length?vis.map(p=>{const pv=precioDe(p),enUsd=p.moneda==='USD',propio=+p.dolar>0;
     return `<tr class="click${S.sel.has(p.id)?' sel':''}" data-id="${esc(p.id)}" tabindex="0"><td class="chk" data-lab="Elegir"><input type="checkbox" data-sel="${esc(p.id)}" aria-label="Elegir ${esc(p.codigo)}"${S.sel.has(p.id)?' checked':''}></td><td><span class="code">${esc(p.codigo)}</span></td><td class="fotoc" data-lab="Foto">${fotoDe(p)}</td>
     <td class="desc"><b>${esc(p.descripcion)}</b><small>${[p.categoria,p.linea,p.unidad].filter(Boolean).map(esc).join(' · ')}</small></td>
+    <td class="marcac" data-lab="Marca">${marcaDe(p)?esc(marcaDe(p)):'<span class="muted">—</span>'}</td>
     <td class="n sep ${enUsd?'conv':''}" data-lab="Costo pesos">${money(costoARS(p))}</td><td class="n ${enUsd?'':'conv'}" data-lab="Costo dólares">${usd(costoUSD(p))}</td>
     <td class="n sep" data-lab="Dólar">${money(dolarDe(p))}${propio?' <span class="tag cel">propio</span>':''}</td><td class="n" data-lab="Margen">${vacio(p.margen)?'—':fmt(p.margen,0)+'%'}${margenEspDe(p)!=null&&!vacio(p.margen)?' <span class="muted small">/ '+fmt(margenEspDe(p),0)+'%</span>':''}</td>
     <td class="n sep pv" data-lab="Regular pesos">${money(pv)}</td><td class="n" data-lab="Regular dólares">${usd(precioUSD(p))}</td><td class="n sep" data-lab="Especial pesos">${money(precioEspDe(p))}</td><td class="n" data-lab="Especial dólares">${usd(precioEspUSD(p))}</td>
     <td class="sep small muted fch" data-lab="Actualizado">${fecha(p.actualizado)}</td></tr>`}).join('')
-    :`<tr><td colspan="13" class="empty">${S.productos.length?'Nada coincide con la búsqueda.':'Todavía no hay productos. Importá tu Excel o agregalos a mano.'}</td></tr>`;
+    :`<tr><td colspan="14" class="empty">${S.productos.length?'Nada coincide con la búsqueda.':'Todavía no hay productos. Importá tu Excel o agregalos a mano.'}</td></tr>`;
   $('#masLista').innerHTML=f.length>S.limite?`<div style="text-align:center;padding:14px"><button id="bMas">Mostrar más (${f.length-S.limite} restantes)</button></div>`:'';
   const act=S.productos.filter(p=>!p.sinStock);const ct=$('#chkTodos');ct.checked=f.length>0&&f.every(p=>S.sel.has(p.id));ct.indeterminate=!ct.checked&&f.some(p=>S.sel.has(p.id));
   $('#pieLista').textContent=`${f.length} de ${act.length} productos activos · el costo cargado va en negro, el convertido en gris · margen regular / especial · ${act.filter(p=>precioDe(p)==null).length} sin precio cargado`}
@@ -787,9 +791,9 @@ function renderHistorial(){const h=S.acts.filter(a=>a.estado!=='pendiente');
    :'<div class="card empty">Todavía no se aplicó ninguna actualización.</div>'}
 
 /* ---------- exportar ---------- */
-const COLS={codigo:'SKU',descripcion:'Descripción',categoria:'Categoría',linea:'Línea',unidad:'Unidad',precio:'Precio regular $',precioUSD:'Precio regular US$',precioEsp:'Precio especial $',precioEspUSD:'Precio especial US$',precioIva:'Precio regular $ c/IVA'};
+const COLS={codigo:'SKU',descripcion:'Descripción',marca:'Marca',categoria:'Categoría',linea:'Línea',unidad:'Unidad',precio:'Precio regular $',precioUSD:'Precio regular US$',precioEsp:'Precio especial $',precioEspUSD:'Precio especial US$',precioIva:'Precio regular $ c/IVA'};
 const COLS_INT={...COLS,costoARS:'Costo $',costoUSD:'Costo US$',estado:'Estado',dolar:'Dólar',margen:'Margen regular %',margenEsp:'Margen especial %',actualizado:'Actualizado'};
-const VAL={estado:p=>p.sinStock?'Sin stock':'Activo',precioEsp:precioEspDe,precioEspUSD:precioEspUSD,precio:precioDe,precioIva:p=>conIva(precioDe(p)),precioUSD:precioUSD,costoARS:costoARS,costoUSD:costoUSD,dolar:dolarDe,actualizado:p=>fecha(p.actualizado)};
+const VAL={marca:marcaDe,estado:p=>p.sinStock?'Sin stock':'Activo',precioEsp:precioEspDe,precioEspUSD:precioEspUSD,precio:precioDe,precioIva:p=>conIva(precioDe(p)),precioUSD:precioUSD,costoARS:costoARS,costoUSD:costoUSD,dolar:dolarDe,actualizado:p=>fecha(p.actualizado)};
 const esPlata=k=>/precio|costo|dolar/i.test(k);const esUsd=k=>/USD/.test(k);
 function prodsExp(e){return S.productos.filter(p=>(e.incluirSinStock||!p.sinStock)&&(!e.categoria||p.categoria===e.categoria))
    .sort((a,b)=>e.orden==='lista'||!e.orden?(((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true})):String(a[e.orden]||'').localeCompare(String(b[e.orden]||''),'es',{numeric:true}))}
