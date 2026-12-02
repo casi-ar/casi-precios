@@ -439,7 +439,7 @@ function fotoDe(p){const f=S.fotos&&S.fotos[p.codigo];
     return `<button type="button" class="nofoto" data-subir-foto="${esc(p.codigo)}" title="Subir foto (se publica en la web)">+</button>`}
   const img=`<img src="${esc(f.foto)}" alt="" loading="lazy" width="44" height="44">`;
   return f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener" title="Ver en la web" onclick="event.stopPropagation()">${img}</a>`:img}
-async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;S.marcas=j.marcas||{};S.noWeb=new Set(j.noWeb||[]);S.fotosOk=true;if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
+async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;S.marcas=j.marcas||{};S.noWeb=new Set(j.noWeb||[]);S.fotosOk=true;mandarPrecios();if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
 // Marca del producto: viene de la web (se carga en el panel, junto con el logo de la marca)
 function marcaDe(p){return (S.marcas&&S.marcas[p.codigo])||''}
 // Achica la foto en el navegador (WebP grande y chica) antes de subirla
@@ -461,6 +461,12 @@ let avisoWebTimer=null;
 function avisarWeb(){clearTimeout(avisoWebTimer);avisoWebTimer=setTimeout(async()=>{try{
   const WEB=webBase();if(!WEB||!sb)return;const {data}=await sb.auth.getSession();const token=data&&data.session&&data.session.access_token;if(!token)return;
   const r=await fetch(WEB+'/api/lista/sync',{method:'POST',headers:{Authorization:'Bearer '+token}});if(r.ok)cargarFotos()}catch(e){console.warn('Aviso a la web:',e)}},3000)}
+// Manda a la web la versión para empleados (Panel general → botón "Lista de precios"): sólo precios finales, sin costos.
+let preciosTimer=null;
+function mandarPrecios(){clearTimeout(preciosTimer);preciosTimer=setTimeout(async()=>{try{
+  const WEB=webBase();if(!WEB||!sb||!S.ok||!S.fotosOk)return;const {data}=await sb.auth.getSession();const token=data&&data.session&&data.session.access_token;if(!token)return;
+  const filas=prodsExp({orden:'lista'}).map(p=>({codigo:p.codigo,descripcion:p.descripcion||'',marca:marcaDe(p),categoria:p.categoria||'',precio:precioDe(p),precioEsp:precioEspDe(p)}));
+  await fetch(WEB+'/api/lista/precios',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({filas,dolar:+S.cfg.dolar||null})})}catch(e){console.warn('Precios a la web:',e)}},5000)}
 function elegirFoto(sku){const inp=document.createElement('input');inp.type='file';inp.accept='image/*';
   inp.onchange=async()=>{const f=inp.files[0];if(!f)return;toast('Subiendo foto…',8000);try{await subirFoto(sku,f);toast('Foto subida · el producto ya está publicado en la web')}catch(er){toast('No se pudo subir la foto: '+er.message,6000)}};inp.click()}
 function renderLista(){
@@ -939,10 +945,10 @@ async function iniciar(){if(iniciado)return;iniciado=true;
   $('#pubLink').textContent=location.origin+location.pathname.replace(/[^/]*$/,'')+'publica.html';$('#pubLink').href='publica.html';
   const err=e=>{clearTimeout(timer);$('#status').textContent='Error al leer los datos ('+(e&&(e.message||e.code)||'desconocido')+').'};
   const listo=()=>{S.ok=true;clearTimeout(timer);$('#status').textContent='Guardado en la nube · los cambios se ven al instante en cualquier compu'};
-  db.collection('productos').onSnapshot(s=>{S.productos=s.docs.map(d=>({...d.data(),id:d.id}));listo();render()},err);
+  db.collection('productos').onSnapshot(s=>{S.productos=s.docs.map(d=>({...d.data(),id:d.id}));listo();render();mandarPrecios()},err);
   db.collection('fuentes').onSnapshot(s=>{S.fuentes=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre),'es'));render()},err);
   db.collection('actualizaciones').orderBy('fecha','desc').limit(80).onSnapshot(s=>{S.acts=s.docs.map(d=>({...d.data(),id:d.id}));render()},err);
-  db.doc('config/general').onSnapshot(s=>{if(s.exists)S.cfg={...S.cfg,...s.data()};render()},err);
+  db.doc('config/general').onSnapshot(s=>{if(s.exists)S.cfg={...S.cfg,...s.data()};render();mandarPrecios()},err);
   db.doc('config/export').onSnapshot(s=>{if(s.exists)S.exp={...S.exp,...s.data()};render()},err);
   db.doc('publico/lista').onSnapshot(s=>{S.publica=s.exists?s.data():null},err)}
 if(!sb){$('#status').textContent='Falta configurar la conexión con Supabase (config.js).'}
