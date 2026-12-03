@@ -72,7 +72,7 @@ tr.sel td{background:var(--tint)}
 .linkbtn{background:none;border:0;color:var(--tint-ink);width:100%;margin-top:8px;font-weight:600}
 .usuario{display:flex;gap:10px;align-items:center;color:#aab6bb;font-size:14px;margin-top:10px}.usuario button{min-height:34px;padding:0 12px;background:transparent;color:#fff;border-color:#3a4448;font-size:14px}
 .selbar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:15;background:var(--black);color:#fff;border-radius:14px;padding:10px 10px 10px 18px;display:flex;gap:10px;align-items:center;box-shadow:0 12px 34px rgb(0 0 0/.35);max-width:calc(100vw - 24px);flex-wrap:wrap}
-.selbar[hidden]{display:none}.selbar button:not(.cel){background:transparent;color:#fff;border-color:#4a565b}
+.selbar[hidden]{display:none}.selbar button.borrar{color:#ff8a80;border-color:#7a3b37}.selbar button.borrar.ok{background:#d6403a;color:#fff;border-color:#d6403a}.selbar button:not(.cel){background:transparent;color:#fff;border-color:#4a565b}
 .badge.gris{background:var(--soft);color:var(--muted)}.tabs a[aria-current=page] .badge.gris{background:#2a3236;color:#fff}
 .badge{background:var(--brand);color:var(--black);border-radius:99px;padding:0 8px;font-size:13px;font-weight:700;line-height:20px}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
@@ -332,7 +332,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
   </form>
 </div>
 <div class="modal" id="modal" hidden><div class="card" role="dialog" aria-modal="true" id="modalBody"></div></div>
-<div class="selbar" id="selBar" hidden><b id="selN"></b><button class="cel" id="bSelAccion"></button><button id="bSelNo">Cancelar</button></div>
+<div class="selbar" id="selBar" hidden><b id="selN"></b><button class="cel" id="bSelAccion"></button><button id="bSelBorrar" class="borrar">Borrar</button><button id="bSelNo">Cancelar</button></div>
 <div id="toast" hidden role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -503,6 +503,19 @@ async function cambiarStock(ids,sinStock){if(!ids.length)return;const b=$('#bSel
   catch(er){toast('Se cortó a mitad de camino: '+(er.message||er.code)+'. Probá de nuevo.')}
   finally{b.disabled=false;barraSel();render()}}
 $('#bSelAccion').addEventListener('click',()=>{const sin=S.vista==='sinstock';cambiarStock([...(sin?S.selSin:S.sel)],!sin)});
+// Borrar los seleccionados: de la lista y también de la web (con sus fotos y fichas). Pide confirmar tocando dos veces.
+async function borrarEnWeb(skus){try{const WEB=webBase();if(!WEB||!sb||!skus.length)return;const {data}=await sb.auth.getSession();const token=data&&data.session&&data.session.access_token;if(!token)return;
+  await fetch(WEB+'/api/lista/borrar',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({skus})})}catch(e){console.warn('Borrar en la web:',e)}}
+async function avisarCambioSku(de,a){try{const WEB=webBase();if(!WEB||!sb)return;const {data}=await sb.auth.getSession();const token=data&&data.session&&data.session.access_token;if(!token)return;
+  await fetch(WEB+'/api/lista/renombrar',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({de,a})})}catch(e){console.warn('Cambio de SKU en la web:',e)}}
+$('#bSelBorrar').addEventListener('click',async e=>{const b=e.currentTarget,set=S.vista==='sinstock'?S.selSin:S.sel,ids=[...set];if(!ids.length)return;
+  if(b.dataset.ok!=='1'){b.dataset.ok='1';b.classList.add('ok');b.textContent=`¿Borrar ${ids.length} producto${ids.length===1?'':'s'} de la lista y de la web? Tocá de nuevo`;clearTimeout(b._t);b._t=setTimeout(()=>{b.dataset.ok='';b.classList.remove('ok');b.textContent='Borrar'},6000);return}
+  clearTimeout(b._t);b.dataset.ok='';b.classList.remove('ok');b.disabled=true;
+  const skus=ids.map(id=>(S.productos.find(p=>p.id===id)||{}).codigo||id);
+  try{await enLotes(ids,id=>S.db.doc('productos/'+id).delete(),n=>b.textContent=`Borrando… ${n} de ${ids.length}`);
+    await borrarEnWeb(skus);set.clear();toast(`${ids.length} producto${ids.length===1?' borrado':'s borrados'} de la lista y de la web`,4500)}
+  catch(er){toast('Se cortó a mitad de camino: '+(er.message||er.code)+'. Probá de nuevo.')}
+  finally{b.disabled=false;b.textContent='Borrar';barraSel();render()}});
 $('#bSelNo').addEventListener('click',()=>{(S.vista==='sinstock'?S.selSin:S.sel).clear();barraSel();render()});
 
 /* ---------- sin stock ---------- */
@@ -565,7 +578,7 @@ function editarProducto(id,borrador){
   $('#pCat').addEventListener('input',autoSku);$('#pCod').addEventListener('input',e=>{e.target.dataset.auto=''});
   if(id)$('#pStock').onclick=async()=>{try{await reintentar(()=>S.db.doc('productos/'+id).update(p.sinStock?{sinStock:false,sinStockDesde:null}:{sinStock:true,sinStockDesde:nowISO()}));cerrarModal();toast(p.sinStock?'El producto volvió a la lista':'Producto pasado a Sin stock')}catch(er){toast('No se pudo guardar')}};
   if(id)$('#pDel').onclick=async e=>{if(e.target.dataset.ok!=='1'){e.target.dataset.ok='1';e.target.textContent='¿Seguro? Tocá de nuevo';return}
-    try{await reintentar(()=>S.db.doc('productos/'+id).delete());cerrarModal();toast('Producto borrado')}catch(er){toast('No se pudo borrar')}};
+    try{await reintentar(()=>S.db.doc('productos/'+id).delete());borrarEnWeb([p.codigo||id]);cerrarModal();toast('Producto borrado de la lista y de la web')}catch(er){toast('No se pudo borrar')}};
   $('#fProd').onsubmit=async e=>{e.preventDefault();
     let cod=$('#pCod').value.trim();if(!cod)cod=nextSku($('#pCat').value.trim()||'General');const nid=idDe(cod);
     if(nid!==id&&S.productos.some(x=>x.id===nid)){toast('Ya existe un producto con ese SKU');return}
@@ -574,7 +587,7 @@ function editarProducto(id,borrador){
     delete d.id;
     if(!id&&!e.submitter?.dataset.forzar){const par=parecidos(d.descripcion);if(par.length){avisoRepetido(d,nid,par);return}}
     const foto=$('#pFoto')&&$('#pFoto').files[0];
-    try{await reintentar(()=>S.db.doc('productos/'+nid).set(d));if(id&&nid!==id)await reintentar(()=>S.db.doc('productos/'+id).delete());cerrarModal();toast(foto?'Guardado · subiendo la foto…':'Guardado',foto?8000:3000)}
+    try{await reintentar(()=>S.db.doc('productos/'+nid).set(d));if(id&&nid!==id){await reintentar(()=>S.db.doc('productos/'+id).delete());avisarCambioSku(id,nid)}cerrarModal();toast(foto?'Guardado · subiendo la foto…':'Guardado',foto?8000:3000)}
     catch(er){toast('No se pudo guardar: '+(er.message||er.code));return}
     if(foto){try{await subirFoto(cod,foto);toast('Guardado · foto subida y producto publicado en la web')}catch(er){toast('Se guardó el producto, pero no se pudo subir la foto: '+er.message,7000)}}}}
 
