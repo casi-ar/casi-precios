@@ -7,7 +7,7 @@
 
 ## Archivos
 - `index.html` — la app completa (HTML + CSS + JS en un archivo, sin build). Usa supabase-js 2.45.4, SheetJS 0.18.5 (leer Excel), pdf.js 3.11.174 (leer PDF) y ExcelJS 4.4.0 (exportar Excel con diseño), todos por CDN.
-- `publica.html` — lista para clientes, sin login. Lee `publico` id `lista`.
+- (La lista pública `publica.html` se eliminó el 2026-12-02: para compartir se usa el PDF protegido.)
 - `config.js` — `supabaseUrl` y `supabaseAnonKey` (VACÍOS: completar con los del proyecto).
 - `supabase/schema.sql` — tablas, RLS, funciones `autorizado()` y `merge_doc()`, realtime.
 - `supabase/seed.sql` — carga los 339 productos y la configuración.
@@ -22,7 +22,7 @@ Tablas `productos`, `fuentes`, `actualizaciones`, `config`, `publico`: todas `(i
 - `usuarios` (tabla aparte): emails habilitados. Sólo esos ven datos (RLS con `autorizado()`).
 
 ## Publicación (hecha el 2026-11-30)
-- Web: https://casi-ar.github.io/casi-precios/ (GitHub Pages, rama `main`, raíz). Lista pública: `publica.html`.
+- Web: https://casi-ar.github.io/casi-precios/ (GitHub Pages, rama `main`, raíz).
 - GitHub: cuenta `casi-ar`, repo público `casi-ar/casi-precios`. Esta carpeta tiene git configurado SOLO para esa cuenta (user/email locales y remote `https://casi-ar@github.com/...`). No usar la cuenta del gym.
 - Supabase: proyecto `alnudztgyaotiayuylod` (São Paulo, Free), org CASI. Se corrió `supabase/instalar-todo.sql` (schema + seed + usuario) y `supabase/permisos.sql` (GRANTs: los proyectos nuevos no los dan solos).
 - `data/`, `supabase/seed.sql` e `instalar-todo.sql` NO se suben (costos y Excel del cliente): están en `.gitignore`.

@@ -306,12 +306,6 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
           <button id="bXlsxFull">Descargar lista interna completa</button>
         </div>
       </div>
-      <div class="card" style="margin-top:16px">
-        <h3 style="margin-bottom:6px">Lista pública (sólo lectura)</h3>
-        <p class="small muted" style="margin:0 0 14px">Guarda una copia con estas columnas en una página que se abre <b>sin login</b>, para mandarle a clientes. Nunca muestra costos ni márgenes ni productos sin stock.</p>
-        <p class="small" style="margin:0 0 14px">Link: <a id="pubLink" href="publica.html" target="_blank" rel="noopener"></a></p>
-        <div class="row"><button class="cel" id="bPublica">Actualizar lista pública</button><span class="small muted" id="pubInfo"></span></div>
-      </div>
     </div>
   </div>
 </section>
@@ -809,7 +803,7 @@ function renderExportar(){const e=S.exp;
   $('#eTitulo').value=e.titulo;$('#eNotas').value=e.notas||'';$('#eIva').value=fmt(S.cfg.iva,0);$('#eOrden').value=e.orden||'lista';
   $('#eCols').innerHTML=Object.entries(COLS).map(([k,v])=>`<label class="check"><input type="checkbox" id="ec-${k}"${(e.cols||[]).includes(k)?' checked':''}> ${v}</label>`).join('');
   $('#eCat').innerHTML=opciones(unicos('categoria'),e.categoria,'Todas');
-  prevExp();$('#pubInfo').textContent=S.publica?`Última: ${fechaHora(S.publica.fecha)} · ${S.publica.filas?.length||0} productos`:'Todavía no se publicó.'}
+  prevExp()}
 function prevExp(){const e=leerFormExp();const f=filasExp(e,e.cols);
   $('#eInfo').textContent=`${f.length} productos · se muestran los primeros 8`;
   $('#ePrev').innerHTML=`<thead><tr>${e.cols.map(k=>`<th class="${esPlata(k)?'n':''}">${COLS[k]}</th>`).join('')}</tr></thead><tbody>${f.slice(0,8).map(r=>`<tr>${r.map((v,i)=>{const k=e.cols[i];return `<td class="${esPlata(k)?'n':''}">${esPlata(k)?(esUsd(k)?usd(v):money(v)):esc(v)}</td>`}).join('')}</tr>`).join('')}</tbody>`}
@@ -882,9 +876,6 @@ async function bajarPdf(e,cols,labels,nombre,boton){
   finally{if(boton){boton.disabled=false;boton.textContent=txt}}}
 $('#bXlsx').onclick=ev=>{const e=leerFormExp();bajarPdf(e,e.cols,COLS,'CASI - '+e.titulo,ev.currentTarget)};
 $('#bXlsxFull').onclick=ev=>bajarXlsx({titulo:'Lista interna completa',categoria:'',orden:'lista',incluirSinStock:true,notas:'Uso interno: incluye costos, márgenes y productos sin stock.'},['codigo','descripcion','categoria','linea','estado','costoARS','costoUSD','dolar','margen','margenEsp','precio','precioUSD','precioEsp','precioEspUSD','actualizado'],COLS_INT,'CASI - Lista interna',ev.currentTarget);
-$('#bPublica').onclick=async ev=>{const e=leerFormExp();const b=ev.currentTarget;b.disabled=true;
-  try{await reintentar(()=>S.db.doc('publico/lista').set({titulo:e.titulo,notas:e.notas,fecha:nowISO(),columnas:e.cols.map(k=>COLS[k]),tipos:e.cols.map(k=>esPlata(k)?(esUsd(k)?'usd':'ars'):''),dolar:S.cfg.dolar,filas:prodsExp(e).map(p=>({c:e.cols.map(k=>VAL[k]?VAL[k](p):(p[k]??'')),cat:p.categoria||''}))}));toast('Lista pública actualizada')}
-  catch(er){toast('No se pudo publicar: '+(er.message||er.code))}finally{b.disabled=false}};
 
 /* ---------- vista pública ---------- */
 function renderPublica(){const P=S.publica;
@@ -955,15 +946,13 @@ async function iniciar(){if(iniciado)return;iniciado=true;
   catch(er){$('#status').textContent='No pude verificar tu usuario: '+(er.message||er);iniciado=false;return}
   const timer=setTimeout(()=>{if(!S.ok)$('#status').textContent='No puedo conectar con los datos todavía. Si sigue así, recargá la página.'},10000);
   const db=crearDB(sb);S.db=db;cargarFotos();S.dl=descargas;S.canWrite=true;
-  $('#pubLink').textContent=location.origin+location.pathname.replace(/[^/]*$/,'')+'publica.html';$('#pubLink').href='publica.html';
   const err=e=>{clearTimeout(timer);$('#status').textContent='Error al leer los datos ('+(e&&(e.message||e.code)||'desconocido')+').'};
   const listo=()=>{S.ok=true;clearTimeout(timer);$('#status').textContent='Guardado en la nube · los cambios se ven al instante en cualquier compu'};
   db.collection('productos').onSnapshot(s=>{S.productos=s.docs.map(d=>({...d.data(),id:d.id}));listo();render();mandarPrecios()},err);
   db.collection('fuentes').onSnapshot(s=>{S.fuentes=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre),'es'));render()},err);
   db.collection('actualizaciones').orderBy('fecha','desc').limit(80).onSnapshot(s=>{S.acts=s.docs.map(d=>({...d.data(),id:d.id}));render()},err);
   db.doc('config/general').onSnapshot(s=>{if(s.exists)S.cfg={...S.cfg,...s.data()};render();mandarPrecios()},err);
-  db.doc('config/export').onSnapshot(s=>{if(s.exists)S.exp={...S.exp,...s.data()};render()},err);
-  db.doc('publico/lista').onSnapshot(s=>{S.publica=s.exists?s.data():null},err)}
+  db.doc('config/export').onSnapshot(s=>{if(s.exists)S.exp={...S.exp,...s.data()};render()},err);}
 if(!sb){$('#status').textContent='Falta configurar la conexión con Supabase (config.js).'}
 else{
   sb.auth.onAuthStateChange((ev,ses)=>{if(ev==='PASSWORD_RECOVERY')pantallaLogin('nueva');

@@ -3,7 +3,6 @@
 Web interna de precios de CASI (Compañía Argentina de Seguridad Industrial).
 
 - `index.html` — la aplicación, con login (email y contraseña).
-- `publica.html` — lista de precios para clientes, sin login. Sólo muestra lo que se publica desde "Compartir y exportar".
 - `config.js` — dirección del proyecto de Supabase y su clave pública.
 - `supabase/schema.sql` — tablas, permisos y funciones de la base de datos.
 
