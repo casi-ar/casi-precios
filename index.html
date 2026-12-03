@@ -433,7 +433,7 @@ function fotoDe(p){const f=S.fotos&&S.fotos[p.codigo];
     return `<button type="button" class="nofoto" data-subir-foto="${esc(p.codigo)}" title="Subir foto (se publica en la web)">+</button>`}
   const img=`<img src="${esc(f.foto)}" alt="" loading="lazy" width="44" height="44">`;
   return f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener" title="Ver en la web" onclick="event.stopPropagation()">${img}</a>`:img}
-async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;S.marcas=j.marcas||{};S.noWeb=new Set(j.noWeb||[]);S.fotosOk=true;mandarPrecios();if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
+async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;S.marcas=j.marcas||{};S.listaMarcas=j.listaMarcas||[];S.noWeb=new Set(j.noWeb||[]);S.fotosOk=true;mandarPrecios();if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
 // Marca del producto: viene de la web (se carga en el panel, junto con el logo de la marca)
 function marcaDe(p){return (S.marcas&&S.marcas[p.codigo])||''}
 // Achica la foto en el navegador (WebP grande y chica) antes de subirla
@@ -550,13 +550,19 @@ $('#tbLista').addEventListener('keydown',e=>{const tr=e.target.closest('tr[data-
 $('#bNuevo').addEventListener('click',()=>editarProducto(null));
 $('#redondeo').addEventListener('change',()=>{guardarCfg({redondeo:+$('#redondeo').value});renderLista()});
 
+// Menú de marcas: las cargadas en el panel de la web. "Agregar marca nueva" abre el panel de la web para cargarla (con su logo).
+function opcionesMarca(actual){const ms=[...(S.listaMarcas||[])];if(actual&&!ms.some(m=>m.toLowerCase()===String(actual).toLowerCase()))ms.unshift(actual);
+  return `<option value="">— Sin marca —</option>${ms.map(m=>`<option${m.toLowerCase()===String(actual||'').toLowerCase()?' selected':''}>${esc(m)}</option>`).join('')}<option value="__nueva">+ Agregar marca nueva…</option>`}
+function avisarMarca(sku,marca){(async()=>{try{const WEB=webBase();if(!WEB||!sb)return;const {data}=await sb.auth.getSession();const token=data&&data.session&&data.session.access_token;if(!token)return;
+  const r=await fetch(WEB+'/api/lista/marca',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({sku,marca})});if(r.ok){S.marcas[sku]=marca;if(S.ok)renderLista()}}catch(e){console.warn('Marca en la web:',e)}})()}
 function editarProducto(id,borrador){
   const p=id?S.productos.find(x=>x.id===id):(borrador||{moneda:'USD',margen:35});if(!p)return;
   modal(`<h2 style="margin-bottom:16px">${id?'Editar producto':'Nuevo producto'}${p.sinStock?' <span class="tag alert" style="vertical-align:6px">sin stock</span>':''}</h2>
   <form id="fProd" autocomplete="off"><div class="g2">
    <div class="field"><label for="pCod">SKU</label><input id="pCod" value="${esc(p.codigo)}" placeholder="Se genera al elegir la categoría"${id?'':' data-auto="1"'}></div>
    <div class="field"><label for="pUni">Unidad / presentación</label><input id="pUni" value="${esc(p.unidad)}" placeholder="Par, caja x12, unidad"></div></div>
-   <div class="field"><label for="pLin">Línea / marca</label><input id="pLin" value="${esc(p.linea)}"></div>
+   <div class="g2"><div class="field"><label for="pMarca">Marca</label><select id="pMarca">${opcionesMarca(marcaDe(p))}</select></div>
+   <div class="field"><label for="pLin">Línea <span class="muted small">(opcional)</span></label><input id="pLin" value="${esc(p.linea)}"></div></div>
    <div class="field"><label for="pDesc">Descripción</label><input id="pDesc" required value="${esc(p.descripcion)}"></div>
    <div class="field foto-field"><label for="pFoto">Foto para la web <span class="muted small">(al subirla, el producto se publica solo)</span></label>
     <div class="row">${S.fotos&&S.fotos[p.codigo]?`<img src="${esc(S.fotos[p.codigo].foto)}" alt="" width="56" height="56">`:''}<input type="file" id="pFoto" accept="image/*"></div></div>
@@ -579,6 +585,11 @@ function editarProducto(id,borrador){
   if(id)$('#pStock').onclick=async()=>{try{await reintentar(()=>S.db.doc('productos/'+id).update(p.sinStock?{sinStock:false,sinStockDesde:null}:{sinStock:true,sinStockDesde:nowISO()}));cerrarModal();toast(p.sinStock?'El producto volvió a la lista':'Producto pasado a Sin stock')}catch(er){toast('No se pudo guardar')}};
   if(id)$('#pDel').onclick=async e=>{if(e.target.dataset.ok!=='1'){e.target.dataset.ok='1';e.target.textContent='¿Seguro? Tocá de nuevo';return}
     try{await reintentar(()=>S.db.doc('productos/'+id).delete());borrarEnWeb([p.codigo||id]);cerrarModal();toast('Producto borrado de la lista y de la web')}catch(er){toast('No se pudo borrar')}};
+  const marcaAntes=marcaDe(p)||'';let marcaElegida=marcaAntes;
+  $('#pMarca').onchange=ev=>{const s=ev.target;if(s.value!=='__nueva'){marcaElegida=s.value;return}
+    s.value=marcaElegida;const WEB=webBase();if(!WEB){toast('Falta la dirección de la web');return}
+    window.open(WEB+'/admin/marcas','_blank','noopener');toast('Cargá la marca en el panel de la web y volvé acá: va a aparecer en el menú',7000);
+    const alVolver=async()=>{window.removeEventListener('focus',alVolver);await cargarFotos();const sel=$('#pMarca');if(sel)sel.innerHTML=opcionesMarca(marcaElegida)};window.addEventListener('focus',alVolver)};
   $('#fProd').onsubmit=async e=>{e.preventDefault();
     let cod=$('#pCod').value.trim();if(!cod)cod=nextSku($('#pCat').value.trim()||'General');const nid=idDe(cod);
     if(nid!==id&&S.productos.some(x=>x.id===nid)){toast('Ya existe un producto con ese SKU');return}
@@ -587,7 +598,8 @@ function editarProducto(id,borrador){
     delete d.id;
     if(!id&&!e.submitter?.dataset.forzar){const par=parecidos(d.descripcion);if(par.length){avisoRepetido(d,nid,par);return}}
     const foto=$('#pFoto')&&$('#pFoto').files[0];
-    try{await reintentar(()=>S.db.doc('productos/'+nid).set(d));if(id&&nid!==id){await reintentar(()=>S.db.doc('productos/'+id).delete());avisarCambioSku(id,nid)}cerrarModal();toast(foto?'Guardado · subiendo la foto…':'Guardado',foto?8000:3000)}
+    try{await reintentar(()=>S.db.doc('productos/'+nid).set(d));if(id&&nid!==id){await reintentar(()=>S.db.doc('productos/'+id).delete());avisarCambioSku(id,nid)}
+      const mNueva=$('#pMarca').value==='__nueva'?marcaElegida:$('#pMarca').value;if(mNueva!==marcaAntes||nid!==id)avisarMarca(cod,mNueva);cerrarModal();toast(foto?'Guardado · subiendo la foto…':'Guardado',foto?8000:3000)}
     catch(er){toast('No se pudo guardar: '+(er.message||er.code));return}
     if(foto){try{await subirFoto(cod,foto);toast('Guardado · foto subida y producto publicado en la web')}catch(er){toast('Se guardó el producto, pero no se pudo subir la foto: '+er.message,7000)}}}}
 
