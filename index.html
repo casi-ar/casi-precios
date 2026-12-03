@@ -302,7 +302,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
         <p class="small muted" id="eInfo" style="margin:0 0 12px"></p>
         <div class="scroll"><table id="ePrev"></table></div>
         <div class="row" style="margin-top:16px">
-          <button class="pri" id="bXlsx">Descargar Excel para compartir</button>
+          <button class="pri" id="bXlsx">Descargar PDF para compartir (no editable)</button>
           <button id="bXlsxFull">Descargar lista interna completa</button>
         </div>
       </div>
@@ -867,7 +867,20 @@ async function bajarXlsx(e,cols,labels,nombre,boton){
   await S.dl.save({filename:`${nombre} ${hoy.replace(/\//g,'-')}.xlsx`,data:new Blob([buf])})}
   catch(er){if(!er||er.code!=='declined')toast('No se pudo armar el Excel: '+((er&&(er.message||er.code))||'error'))}
   finally{if(boton){boton.disabled=false;boton.textContent=txt}}}
-$('#bXlsx').onclick=ev=>{const e=leerFormExp();bajarXlsx(e,e.cols,COLS,'CASI - '+e.titulo,ev.currentTarget)};
+// Lista para compartir: PDF protegido (se puede ver e imprimir, no editar). El generador está en la web de CASI.
+async function bajarPdf(e,cols,labels,nombre,boton){
+  const txt=boton&&boton.textContent;if(boton){boton.disabled=true;boton.textContent='Armando el PDF…'}
+  try{
+    if(!window.CASIListaPDF){const WEB=webBase();if(!WEB)throw new Error('falta la dirección de la web en config.js');await cargarScript(WEB+'/js/lista-pdf.js?v=1')}
+    const hoy=new Date().toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric'});
+    const agrupar=(e.orden==='lista'||!e.orden||e.orden==='categoria')&&!e.categoria;
+    await window.CASIListaPDF({titulo:e.titulo||'Lista de precios',fechaTexto:'Vigente desde el '+hoy,dolar:+S.cfg.dolar||null,notas:e.notas,agrupar,
+      columnas:cols.map(k=>({k,label:labels[k],tipo:esPlata(k)&&k!=='dolar'?(esUsd(k)?'usd':'ars'):/margen/.test(k)?'pct':''})),
+      filas:prodsExp(e).map(p=>({cat:p.categoria||'',v:Object.fromEntries(cols.map(k=>[k,VAL[k]?VAL[k](p):(p[k]??'')]))})),
+      archivo:`${nombre} ${hoy.replace(/\//g,'-')}.pdf`})}
+  catch(er){toast('No se pudo armar el PDF: '+((er&&(er.message||er.code))||'error'))}
+  finally{if(boton){boton.disabled=false;boton.textContent=txt}}}
+$('#bXlsx').onclick=ev=>{const e=leerFormExp();bajarPdf(e,e.cols,COLS,'CASI - '+e.titulo,ev.currentTarget)};
 $('#bXlsxFull').onclick=ev=>bajarXlsx({titulo:'Lista interna completa',categoria:'',orden:'lista',incluirSinStock:true,notas:'Uso interno: incluye costos, márgenes y productos sin stock.'},['codigo','descripcion','categoria','linea','estado','costoARS','costoUSD','dolar','margen','margenEsp','precio','precioUSD','precioEsp','precioEspUSD','actualizado'],COLS_INT,'CASI - Lista interna',ev.currentTarget);
 $('#bPublica').onclick=async ev=>{const e=leerFormExp();const b=ev.currentTarget;b.disabled=true;
   try{await reintentar(()=>S.db.doc('publico/lista').set({titulo:e.titulo,notas:e.notas,fecha:nowISO(),columnas:e.cols.map(k=>COLS[k]),tipos:e.cols.map(k=>esPlata(k)?(esUsd(k)?'usd':'ars'):''),dolar:S.cfg.dolar,filas:prodsExp(e).map(p=>({c:e.cols.map(k=>VAL[k]?VAL[k](p):(p[k]??'')),cat:p.categoria||''}))}));toast('Lista pública actualizada')}
