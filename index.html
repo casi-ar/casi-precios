@@ -203,6 +203,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 <nav aria-label="Secciones"><div class="wrap"><div class="tabs" id="tabs">
   <a href="#lista" data-t="lista">Lista de precios</a>
   <a href="#sinstock" data-t="sinstock">Sin stock <span class="badge gris" id="nSin" hidden></span></a>
+  <a href="#descontinuados" data-t="descontinuados">Descontinuados <span class="badge gris" id="nDesc" hidden></span></a>
   <a href="#actualizar" data-t="actualizar">Actualizar</a>
   <a href="#revisar" data-t="revisar">Revisar cambios <span class="badge" id="nPend" hidden></span></a>
   <a href="#fuentes" data-t="fuentes">Documentos y reglas</a>
@@ -239,6 +240,13 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
   <div class="search" style="margin-bottom:16px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="qSin" type="search" placeholder="Buscar en sin stock" aria-label="Buscar en sin stock"></div>
   <div class="card tcard"><div class="scroll"><table class="stack"><thead><tr><th class="chk"><input type="checkbox" id="chkTodosSin" aria-label="Seleccionar todos"></th><th>SKU</th><th>Descripción</th><th class="n">Precio regular</th><th class="n">Precio especial</th><th>Sin stock desde</th></tr></thead><tbody id="tbSin"></tbody></table></div>
   <div class="foot"><span id="pieSin"></span><span>Tildá los que vuelven para reactivarlos</span></div></div>
+</section>
+
+<section id="v-descontinuados" hidden>
+  <p class="muted" style="margin:0 0 16px;max-width:72ch">Productos que ya no se venden. No están en la lista, ni en los PDF, ni en la lista de los empleados, y en la web quedan ocultos (no se borra nada: ni la foto ni la ficha). Tocá <b>Reactivar</b> y vuelve a todos lados como estaba.</p>
+  <div class="search" style="margin-bottom:16px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="qDesc" type="search" placeholder="Buscar en descontinuados" aria-label="Buscar en descontinuados"></div>
+  <div class="card tcard"><div class="scroll"><table class="stack"><thead><tr><th>SKU</th><th>Descripción</th><th class="n">Precio regular</th><th>Descontinuado el</th><th></th></tr></thead><tbody id="tbDesc"></tbody></table></div>
+  <div class="foot"><span id="pieDesc"></span><span>Para descontinuar: tildalo en la lista y tocá “Descontinuar”, o desde el producto</span></div></div>
 </section>
 
 <section id="v-actualizar" hidden>
@@ -332,7 +340,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
   </form>
 </div>
 <div class="modal" id="modal" hidden><div class="card" role="dialog" aria-modal="true" id="modalBody"></div></div>
-<div class="selbar" id="selBar" hidden><b id="selN"></b><button class="cel" id="bSelAccion"></button><button id="bSelBorrar" class="borrar">Borrar</button><button id="bSelNo">Cancelar</button></div>
+<div class="selbar" id="selBar" hidden><b id="selN"></b><button class="cel" id="bSelAccion"></button><button id="bSelDesc">Descontinuar</button><button id="bSelBorrar" class="borrar">Borrar</button><button id="bSelNo">Cancelar</button></div>
 <div id="toast" hidden role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -395,7 +403,7 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')cerrarModal()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)cerrarModal()});
 
 /* ---------- navegación ---------- */
-const VISTAS=['lista','sinstock','actualizar','revisar','fuentes','exportar','historial'];
+const VISTAS=['lista','sinstock','descontinuados','actualizar','revisar','fuentes','exportar','historial'];
 function ir(){
   if(!S.canWrite){document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='v-publica');$('nav').hidden=true;$('.dolar').hidden=true;renderPublica();return}
   const v=VISTAS.includes(location.hash.slice(1))?location.hash.slice(1):'lista';
@@ -406,23 +414,25 @@ addEventListener('hashchange',ir);
 function render(v,forzar){v=v||location.hash.slice(1)||'lista';renderCabecera();
   const foco=document.activeElement;if(!forzar&&foco&&foco.closest&&(foco.closest('#formFuente')||foco.closest('#formExp')||foco.closest('#modal')))return;
   if(!$('#modal').hidden&&!forzar)return;
-  if(v==='lista')renderLista();else if(v==='sinstock')renderSinStock();else if(v==='actualizar')renderActualizar();else if(v==='revisar')renderRevisar();
+  if(v==='lista')renderLista();else if(v==='sinstock')renderSinStock();else if(v==='descontinuados')renderDesc();else if(v==='actualizar')renderActualizar();else if(v==='revisar')renderRevisar();
   else if(v==='fuentes')renderFuentes();else if(v==='exportar')renderExportar();else if(v==='historial')renderHistorial()}
 
 function renderCabecera(){
   const pend=S.acts.filter(a=>a.estado==='pendiente');
   const ult=S.acts.filter(a=>a.estado==='aplicada').map(a=>a.aplicada).sort().pop();
-  const nSin=S.productos.filter(p=>p.sinStock).length;
-  $('#meta').innerHTML=`<span><b>${S.productos.length-nSin}</b> productos activos</span>${nSin?`<a href="#sinstock" style="color:inherit"><b>${nSin}</b> sin stock</a>`:''}${pend.length?`<a class="pend" href="#revisar"><b style="color:inherit">${pend.length}</b> ${pend.length===1?'revisión pendiente':'revisiones pendientes'}</a>`:'<span>Sin revisiones pendientes</span>'}<span>Última actualización: <b>${ult?fecha(ult):'—'}</b></span>`;
+  const nDesc=S.productos.filter(p=>p.descontinuado).length,nSin=S.productos.filter(p=>p.sinStock&&!p.descontinuado).length;
+  $('#meta').innerHTML=`<span><b>${S.productos.length-nSin-nDesc}</b> productos activos</span>${nSin?`<a href="#sinstock" style="color:inherit"><b>${nSin}</b> sin stock</a>`:''}${nDesc?`<a href="#descontinuados" style="color:inherit"><b>${nDesc}</b> descontinuado${nDesc===1?'':'s'}</a>`:''}${pend.length?`<a class="pend" href="#revisar"><b style="color:inherit">${pend.length}</b> ${pend.length===1?'revisión pendiente':'revisiones pendientes'}</a>`:'<span>Sin revisiones pendientes</span>'}<span>Última actualización: <b>${ult?fecha(ult):'—'}</b></span>`;
   if(document.activeElement!==$('#dolar'))$('#dolar').value=fmt(S.cfg.dolar,2);
-  const b=$('#nPend');b.textContent=pend.length;b.hidden=!pend.length;const bs=$('#nSin');bs.textContent=nSin;bs.hidden=!nSin}
+  const b=$('#nPend');b.textContent=pend.length;b.hidden=!pend.length;const bs=$('#nSin');bs.textContent=nSin;bs.hidden=!nSin;const bd=$('#nDesc');bd.textContent=nDesc;bd.hidden=!nDesc}
 async function guardarCfg(parcial){Object.assign(S.cfg,parcial);if(!S.db)return;try{await reintentar(()=>S.db.doc('config/general').set({...S.cfg}))}catch(e){toast('No se pudo guardar: '+(e.message||e.code))}}
 $('#dolar').addEventListener('change',()=>{const n=parseNum($('#dolar').value);if(n>0){guardarCfg({dolar:n});toast(`Dólar actualizado a ${money(n)}: se recalcularon todos los precios`);render()}else $('#dolar').value=fmt(S.cfg.dolar,2)});
 $('#dolar').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
 
 /* ---------- lista ---------- */
+// Activo = ni sin stock ni descontinuado (descontinuado = ya no se vende: sale de todos lados, se reactiva con un toque)
+const activo=p=>!p.sinStock&&!p.descontinuado;
 function filtrados(){const q=$('#q').value.trim().toLowerCase(),c=$('#fCat').value;
-  return S.productos.filter(p=>!p.sinStock&&(!c||p.categoria===c)&&(!S.soloSinFoto||sinFoto(p))&&(!q||[p.codigo,p.descripcion,p.categoria,p.linea].some(x=>String(x??'').toLowerCase().includes(q))))
+  return S.productos.filter(p=>activo(p)&&(!c||p.categoria===c)&&(!S.soloSinFoto||sinFoto(p))&&(!q||[p.codigo,p.descripcion,p.categoria,p.linea].some(x=>String(x??'').toLowerCase().includes(q))))
    .sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}))}
 // Fotos: vienen de la web de CASI para los productos vinculados por SKU. También se suben desde acá.
 // Dirección de la web (se lee de config.js en el momento: CFG se define más abajo en este archivo)
@@ -468,7 +478,7 @@ function renderLista(){
   $('#fCat').innerHTML=opciones(unicos('categoria'),cs,'Todas las categorías');
   $('#redondeo').value=String(S.cfg.redondeo||0);
   // Aviso: más de 10 productos sin foto en la web (los "No va en la web" no cuentan)
-  const nSin=S.fotosOk?S.productos.filter(p=>!p.sinStock&&sinFoto(p)).length:0;
+  const nSin=S.fotosOk?S.productos.filter(p=>activo(p)&&sinFoto(p)).length:0;
   $('#avisoFotos').innerHTML=nSin>10||S.soloSinFoto?`<div class="aviso-fotos"><b>📷 Hay ${nSin} productos sin foto.</b> <span>Tocá el <b>+</b> de la columna Foto para subirla: el producto se publica solo en la web. Si se acumulan, después cuesta más ponerse al día.</span><button type="button" id="bSoloSinFoto">${S.soloSinFoto?'Ver todos':'Ver sólo los sin foto'}</button></div>`:'';
   if($('#bSoloSinFoto'))$('#bSoloSinFoto').onclick=()=>{S.soloSinFoto=!S.soloSinFoto;renderLista()};
   const f=filtrados(),vis=f.slice(0,S.limite);
@@ -482,7 +492,7 @@ function renderLista(){
     <td class="sep small muted fch" data-lab="Actualizado">${fecha(p.actualizado)}</td></tr>`}).join('')
     :`<tr><td colspan="14" class="empty">${S.productos.length?'Nada coincide con la búsqueda.':'Todavía no hay productos. Importá tu Excel o agregalos a mano.'}</td></tr>`;
   $('#masLista').innerHTML=f.length>S.limite?`<div style="text-align:center;padding:14px"><button id="bMas">Mostrar más (${f.length-S.limite} restantes)</button></div>`:'';
-  const act=S.productos.filter(p=>!p.sinStock);const ct=$('#chkTodos');ct.checked=f.length>0&&f.every(p=>S.sel.has(p.id));ct.indeterminate=!ct.checked&&f.some(p=>S.sel.has(p.id));
+  const act=S.productos.filter(activo);const ct=$('#chkTodos');ct.checked=f.length>0&&f.every(p=>S.sel.has(p.id));ct.indeterminate=!ct.checked&&f.some(p=>S.sel.has(p.id));
   $('#pieLista').textContent=`${f.length} de ${act.length} productos activos · el costo cargado va en negro, el convertido en gris · margen regular / especial · ${act.filter(p=>precioDe(p)==null).length} sin precio cargado`}
 ['#q','#fCat'].forEach(s=>$(s).addEventListener('input',()=>{S.limite=150;renderLista()}));
 $('#masLista').addEventListener('click',e=>{if(e.target.id==='bMas'){S.limite+=300;renderLista()}});
@@ -494,7 +504,7 @@ $('#tbLista').addEventListener('click',e=>{const cb=e.target.closest('td.chk');c
   editarProducto(tr.dataset.id)});
 $('#chkTodos').addEventListener('change',e=>{filtrados().forEach(p=>e.target.checked?S.sel.add(p.id):S.sel.delete(p.id));renderLista();barraSel()});
 function barraSel(){const sin=S.vista==='sinstock',set=sin?S.selSin:S.sel;
-  for(const id of [...set])if(!S.productos.some(p=>p.id===id&&!!p.sinStock===sin))set.delete(id);
+  for(const id of [...set])if(!S.productos.some(p=>p.id===id&&!!p.sinStock===sin&&!p.descontinuado))set.delete(id);
   const n=set.size;$('#selBar').hidden=!n||!['lista','sinstock'].includes(S.vista);
   $('#selN').textContent=`${n} seleccionado${n===1?'':'s'}`;$('#bSelAccion').textContent=sin?'Volver a activo':'Marcar sin stock'}
 async function cambiarStock(ids,sinStock){if(!ids.length)return;const b=$('#bSelAccion');b.disabled=true;
@@ -517,9 +527,36 @@ $('#bSelBorrar').addEventListener('click',async e=>{const b=e.currentTarget,set=
   catch(er){toast('Se cortó a mitad de camino: '+(er.message||er.code)+'. Probá de nuevo.')}
   finally{b.disabled=false;b.textContent='Borrar';barraSel();render()}});
 $('#bSelNo').addEventListener('click',()=>{(S.vista==='sinstock'?S.selSin:S.sel).clear();barraSel();render()});
+// Descontinuar: el producto sale de la lista, de los PDF y de la web (queda oculto, no se borra). Se reactiva con un toque.
+async function descontinuar(ids,si,boton){if(!ids.length)return;const txt=boton&&boton.textContent;if(boton)boton.disabled=true;
+  try{const ts=nowISO();await enLotes(ids,id=>S.db.doc('productos/'+id).update(si?{descontinuado:true,descontinuadoDesde:ts}:{descontinuado:false,descontinuadoDesde:null}),n=>{if(boton)boton.textContent=`Guardando… ${n} de ${ids.length}`});
+    ids.forEach(id=>{S.sel.delete(id);S.selSin.delete(id)});
+    toast(si?`${ids.length} producto${ids.length===1?' descontinuado':'s descontinuados'}: ya no están en la lista ni en la web. Los encontrás en “Descontinuados”.`:`${ids.length} producto${ids.length===1?' reactivado':'s reactivados'}: volvieron a la lista y a la web`,6000)}
+  catch(er){toast('Se cortó a mitad de camino: '+(er.message||er.code)+'. Probá de nuevo.')}
+  finally{if(boton){boton.disabled=false;boton.textContent=txt}barraSel();render()}}
+$('#bSelDesc').addEventListener('click',e=>{const set=S.vista==='sinstock'?S.selSin:S.sel;descontinuar([...set],true,e.currentTarget)});
+// Le avisa a la web cuáles están descontinuados (manda la lista completa: así siempre queda igual que acá)
+let descTimer=null;
+function mandarDescontinuados(){clearTimeout(descTimer);descTimer=setTimeout(async()=>{try{
+  const WEB=webBase();if(!WEB||!sb||!S.ok)return;const {data}=await sb.auth.getSession();const token=data&&data.session&&data.session.access_token;if(!token)return;
+  const skus=S.productos.filter(p=>p.descontinuado).map(p=>p.codigo||p.id);const firma=skus.slice().sort().join('|');if(firma===S.descEnviado)return;
+  const r=await fetch(WEB+'/api/lista/descontinuados',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({skus})});
+  if(r.ok){S.descEnviado=firma;cargarFotos()}}catch(e){console.warn('Descontinuados a la web:',e)}},1500)}
+
+/* ---------- descontinuados ---------- */
+function renderDesc(){const q=$('#qDesc').value.trim().toLowerCase();
+  const f=S.productos.filter(p=>p.descontinuado&&(!q||[p.codigo,p.descripcion,p.categoria,p.linea].some(x=>String(x??'').toLowerCase().includes(q)))).sort((a,b)=>String(b.descontinuadoDesde||'').localeCompare(String(a.descontinuadoDesde||''))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}));
+  $('#tbDesc').innerHTML=f.length?f.map(p=>`<tr class="click" data-id="${esc(p.id)}" tabindex="0"><td><span class="code">${esc(p.codigo)}</span></td>
+    <td class="desc"><b>${esc(p.descripcion)}</b><small>${[p.categoria,p.linea].filter(Boolean).map(esc).join(' · ')}</small></td><td class="n" data-lab="Precio regular">${money(precioDe(p))}</td><td class="small muted" data-lab="Descontinuado el">${fecha(p.descontinuadoDesde)}</td>
+    <td><button type="button" class="cel" data-reactivar="${esc(p.id)}">Reactivar</button></td></tr>`).join('')
+    :`<tr><td colspan="5" class="empty">${S.productos.some(p=>p.descontinuado)?'Nada coincide con la búsqueda.':'No hay productos descontinuados.'}</td></tr>`;
+  $('#pieDesc').textContent=`${f.length} producto${f.length===1?'':'s'} descontinuado${f.length===1?'':'s'}`}
+$('#qDesc').addEventListener('input',renderDesc);
+$('#tbDesc').addEventListener('click',e=>{const b=e.target.closest('[data-reactivar]');if(b){e.stopPropagation();descontinuar([b.dataset.reactivar],false,b);return}
+  const tr=e.target.closest('tr[data-id]');if(tr)editarProducto(tr.dataset.id)});
 
 /* ---------- sin stock ---------- */
-function filtradosSin(){const q=$('#qSin').value.trim().toLowerCase();return S.productos.filter(p=>p.sinStock&&(!q||[p.codigo,p.descripcion,p.categoria,p.linea].some(x=>String(x??'').toLowerCase().includes(q)))).sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}))}
+function filtradosSin(){const q=$('#qSin').value.trim().toLowerCase();return S.productos.filter(p=>p.sinStock&&!p.descontinuado&&(!q||[p.codigo,p.descripcion,p.categoria,p.linea].some(x=>String(x??'').toLowerCase().includes(q)))).sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}))}
 function renderSinStock(){const f=filtradosSin();
   $('#tbSin').innerHTML=f.length?f.map(p=>`<tr class="click${S.selSin.has(p.id)?' sel':''}" data-id="${esc(p.id)}" tabindex="0"><td class="chk" data-lab="Elegir"><input type="checkbox" aria-label="Elegir ${esc(p.codigo)}"${S.selSin.has(p.id)?' checked':''}></td><td><span class="code">${esc(p.codigo)}</span></td>
     <td class="desc"><b>${esc(p.descripcion)}</b><small>${[p.categoria,p.linea].filter(Boolean).map(esc).join(' · ')}</small></td><td class="n">${money(precioDe(p))}</td><td class="n">${money(precioEspDe(p))}</td><td class="small muted">${fecha(p.sinStockDesde)}</td></tr>`).join('')
@@ -557,7 +594,7 @@ function avisarMarca(sku,marca){(async()=>{try{const WEB=webBase();if(!WEB||!sb)
   const r=await fetch(WEB+'/api/lista/marca',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({sku,marca})});if(r.ok){S.marcas[sku]=marca;if(S.ok)renderLista()}}catch(e){console.warn('Marca en la web:',e)}})()}
 function editarProducto(id,borrador){
   const p=id?S.productos.find(x=>x.id===id):(borrador||{moneda:'USD',margen:35});if(!p)return;
-  modal(`<h2 style="margin-bottom:16px">${id?'Editar producto':'Nuevo producto'}${p.sinStock?' <span class="tag alert" style="vertical-align:6px">sin stock</span>':''}</h2>
+  modal(`<h2 style="margin-bottom:16px">${id?'Editar producto':'Nuevo producto'}${p.descontinuado?' <span class="tag alert" style="vertical-align:6px">descontinuado</span>':p.sinStock?' <span class="tag alert" style="vertical-align:6px">sin stock</span>':''}</h2>
   <form id="fProd" autocomplete="off"><div class="g2">
    <div class="field"><label for="pCod">SKU</label><input id="pCod" value="${esc(p.codigo)}" placeholder="Se genera al elegir la categoría"${id?'':' data-auto="1"'}></div>
    <div class="field"><label for="pUni">Unidad / presentación</label><input id="pUni" value="${esc(p.unidad)}" placeholder="Par, caja x12, unidad"></div></div>
@@ -574,7 +611,7 @@ function editarProducto(id,borrador){
    <div class="field"><label for="pDol">Dólar propio (vacío = el general)</label><input id="pDol" inputmode="decimal" value="${+p.dolar>0?esc(fmt(p.dolar)):''}" placeholder="${esc(fmt(S.cfg.dolar))}"></div></div>
    <div class="field"><label for="pPrecio">Precio de venta fijo en pesos (sólo si no usás costo + margen)</label><input id="pPrecio" inputmode="decimal" value="${vacio(p.precio)?'':esc(fmt(p.precio))}"></div>
    <div class="note small" id="pCalc"></div>
-   <div class="row" style="margin-top:18px"><button class="pri" type="submit">Guardar</button><button type="button" id="pCancel">Cancelar</button><span class="grow"></span>${id?`<button type="button" id="pStock">${p.sinStock?'Volver a activo':'Marcar sin stock'}</button><button type="button" class="danger" id="pDel">Borrar</button>`:''}</div>
+   <div class="row" style="margin-top:18px"><button class="pri" type="submit">Guardar</button><button type="button" id="pCancel">Cancelar</button><span class="grow"></span>${id?`${p.descontinuado?'':`<button type="button" id="pStock">${p.sinStock?'Volver a activo':'Marcar sin stock'}</button>`}<button type="button" id="pDescon"${p.descontinuado?' class="cel"':''}>${p.descontinuado?'Reactivar':'Descontinuar'}</button><button type="button" class="danger" id="pDel">Borrar</button>`:''}</div>
   </form>`);
   const calc=()=>{const q={costo:parseNum($('#pCosto').value),margen:parseNum($('#pMarg').value),margenEsp:parseNum($('#pMargE').value),moneda:$('#pMon').value,dolar:parseNum($('#pDol').value),precio:parseNum($('#pPrecio').value)};const v=precioDe(q);
     $('#pCalc').innerHTML=`Costo: <b>${money(costoARS(q))}</b> · <b>${usd(costoUSD(q))}</b><br>Precio regular: <b>${money(v)}</b> · <b>${usd(precioUSD(q))}</b><br>Precio especial: <b>${money(precioEspDe(q))}</b> · <b>${usd(precioEspUSD(q))}</b>`};
@@ -582,7 +619,8 @@ function editarProducto(id,borrador){
   $('#pCancel').onclick=cerrarModal;
   const autoSku=()=>{const c=$('#pCod');if(c.dataset.auto==='1')c.value=$('#pCat').value.trim()?nextSku($('#pCat').value.trim()):''};
   $('#pCat').addEventListener('input',autoSku);$('#pCod').addEventListener('input',e=>{e.target.dataset.auto=''});
-  if(id)$('#pStock').onclick=async()=>{try{await reintentar(()=>S.db.doc('productos/'+id).update(p.sinStock?{sinStock:false,sinStockDesde:null}:{sinStock:true,sinStockDesde:nowISO()}));cerrarModal();toast(p.sinStock?'El producto volvió a la lista':'Producto pasado a Sin stock')}catch(er){toast('No se pudo guardar')}};
+  if(id)$('#pDescon').onclick=async ev=>{await descontinuar([id],!p.descontinuado,ev.currentTarget);cerrarModal()};
+  if(id&&$('#pStock'))$('#pStock').onclick=async()=>{try{await reintentar(()=>S.db.doc('productos/'+id).update(p.sinStock?{sinStock:false,sinStockDesde:null}:{sinStock:true,sinStockDesde:nowISO()}));cerrarModal();toast(p.sinStock?'El producto volvió a la lista':'Producto pasado a Sin stock')}catch(er){toast('No se pudo guardar')}};
   if(id)$('#pDel').onclick=async e=>{if(e.target.dataset.ok!=='1'){e.target.dataset.ok='1';e.target.textContent='¿Seguro? Tocá de nuevo';return}
     try{await reintentar(()=>S.db.doc('productos/'+id).delete());borrarEnWeb([p.codigo||id]);cerrarModal();toast('Producto borrado de la lista y de la web')}catch(er){toast('No se pudo borrar')}};
   const marcaAntes=marcaDe(p)||'';let marcaElegida=marcaAntes;
@@ -606,11 +644,11 @@ function editarProducto(id,borrador){
 function avisoRepetido(d,nid,par){
   modal(`<h2 style="margin-bottom:8px">¿Ya lo tenías cargado?</h2><p style="margin:0 0 6px">Vas a agregar <b>${esc(d.descripcion)}</b> (${esc(d.codigo)}).</p>
   <p class="muted small" style="margin:0 0 14px">Encontré ${par.length===1?'un producto parecido':par.length+' productos parecidos'}. Si es uno de estos, mejor usá ese y no queda repetido.</p>
-  <div class="list">${par.map(({p})=>`<div class="item" style="display:flex;gap:12px;align-items:center;cursor:default"><div style="flex:1"><span class="code">${esc(p.codigo)}</span> ${p.sinStock?'<span class="tag alert">sin stock</span>':''}<b style="display:block;margin-top:6px">${esc(p.descripcion)}</b><small>${[p.categoria,p.linea].filter(Boolean).map(esc).join(' · ')} · ${money(precioDe(p))}</small></div>
-    <button class="pri" data-usar="${esc(p.id)}">${p.sinStock?'Es este: reactivarlo':'Es este: abrirlo'}</button></div>`).join('')}</div>
+  <div class="list">${par.map(({p})=>`<div class="item" style="display:flex;gap:12px;align-items:center;cursor:default"><div style="flex:1"><span class="code">${esc(p.codigo)}</span> ${p.descontinuado?'<span class="tag alert">descontinuado</span>':p.sinStock?'<span class="tag alert">sin stock</span>':''}<b style="display:block;margin-top:6px">${esc(p.descripcion)}</b><small>${[p.categoria,p.linea].filter(Boolean).map(esc).join(' · ')} · ${money(precioDe(p))}</small></div>
+    <button class="pri" data-usar="${esc(p.id)}">${p.sinStock||p.descontinuado?'Es este: reactivarlo':'Es este: abrirlo'}</button></div>`).join('')}</div>
   <div class="row" style="margin-top:18px"><button id="repNuevo">No, es otro producto: crearlo igual</button><button id="repVolver">Volver</button></div>`);
   $('#modalBody').querySelectorAll('[data-usar]').forEach(b=>b.onclick=async()=>{const p=S.productos.find(x=>x.id===b.dataset.usar);if(!p)return;
-    if(p.sinStock){try{await reintentar(()=>S.db.doc('productos/'+p.id).update({sinStock:false,sinStockDesde:null}));toast(`${p.codigo} volvió a la lista. Revisá si hay que actualizarle el precio.`,5000)}catch(er){toast('No se pudo reactivar');return}}
+    if(p.sinStock||p.descontinuado){try{await reintentar(()=>S.db.doc('productos/'+p.id).update({sinStock:false,sinStockDesde:null,descontinuado:false,descontinuadoDesde:null}));toast(`${p.codigo} volvió a la lista. Revisá si hay que actualizarle el precio.`,5000)}catch(er){toast('No se pudo reactivar');return}}
     editarProducto(p.id)});
   $('#repNuevo').onclick=async()=>{try{await reintentar(()=>S.db.doc('productos/'+nid).set(d));cerrarModal();toast('Producto nuevo guardado: '+d.codigo)}catch(er){toast('No se pudo guardar: '+(er.message||er.code))}};
   $('#repVolver').onclick=()=>editarProducto(null,d)}
@@ -818,9 +856,9 @@ function renderHistorial(){const h=S.acts.filter(a=>a.estado!=='pendiente');
 /* ---------- exportar ---------- */
 const COLS={codigo:'SKU',descripcion:'Descripción',marca:'Marca',categoria:'Categoría',linea:'Línea',unidad:'Unidad',precio:'Precio regular $',precioUSD:'Precio regular US$',precioEsp:'Precio especial $',precioEspUSD:'Precio especial US$',precioIva:'Precio regular $ c/IVA'};
 const COLS_INT={...COLS,costoARS:'Costo $',costoUSD:'Costo US$',estado:'Estado',dolar:'Dólar',margen:'Margen regular %',margenEsp:'Margen especial %',actualizado:'Actualizado'};
-const VAL={marca:marcaDe,estado:p=>p.sinStock?'Sin stock':'Activo',precioEsp:precioEspDe,precioEspUSD:precioEspUSD,precio:precioDe,precioIva:p=>conIva(precioDe(p)),precioUSD:precioUSD,costoARS:costoARS,costoUSD:costoUSD,dolar:dolarDe,actualizado:p=>fecha(p.actualizado)};
+const VAL={marca:marcaDe,estado:p=>p.descontinuado?'Descontinuado':p.sinStock?'Sin stock':'Activo',precioEsp:precioEspDe,precioEspUSD:precioEspUSD,precio:precioDe,precioIva:p=>conIva(precioDe(p)),precioUSD:precioUSD,costoARS:costoARS,costoUSD:costoUSD,dolar:dolarDe,actualizado:p=>fecha(p.actualizado)};
 const esPlata=k=>/precio|costo|dolar/i.test(k);const esUsd=k=>/USD/.test(k);
-function prodsExp(e){return S.productos.filter(p=>(e.incluirSinStock||!p.sinStock)&&(!e.categoria||p.categoria===e.categoria))
+function prodsExp(e){return S.productos.filter(p=>!p.descontinuado&&(e.incluirSinStock||!p.sinStock)&&(!e.categoria||p.categoria===e.categoria))
    .sort((a,b)=>e.orden==='lista'||!e.orden?(((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true})):String(a[e.orden]||'').localeCompare(String(b[e.orden]||''),'es',{numeric:true}))}
 function filasExp(e,cols){return prodsExp(e).map(p=>cols.map(k=>VAL[k]?VAL[k](p):(p[k]??'')))}
 function leerFormExp(){return {titulo:$('#eTitulo').value.trim()||'Lista de precios',cols:Object.keys(COLS).filter(k=>$('#ec-'+k)?.checked),categoria:$('#eCat').value,orden:$('#eOrden').value,notas:$('#eNotas').value.trim()}}
@@ -973,7 +1011,7 @@ async function iniciar(){if(iniciado)return;iniciado=true;
   const db=crearDB(sb);S.db=db;cargarFotos();S.dl=descargas;S.canWrite=true;
   const err=e=>{clearTimeout(timer);$('#status').textContent='Error al leer los datos ('+(e&&(e.message||e.code)||'desconocido')+').'};
   const listo=()=>{S.ok=true;clearTimeout(timer);$('#status').textContent='Guardado en la nube · los cambios se ven al instante en cualquier compu'};
-  db.collection('productos').onSnapshot(s=>{S.productos=s.docs.map(d=>({...d.data(),id:d.id}));listo();render();mandarPrecios()},err);
+  db.collection('productos').onSnapshot(s=>{S.productos=s.docs.map(d=>({...d.data(),id:d.id}));listo();render();mandarPrecios();mandarDescontinuados()},err);
   db.collection('fuentes').onSnapshot(s=>{S.fuentes=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre),'es'));render()},err);
   db.collection('actualizaciones').orderBy('fecha','desc').limit(80).onSnapshot(s=>{S.acts=s.docs.map(d=>({...d.data(),id:d.id}));render()},err);
   db.doc('config/general').onSnapshot(s=>{if(s.exists)S.cfg={...S.cfg,...s.data()};render();mandarPrecios()},err);
