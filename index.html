@@ -333,7 +333,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
     <h1 id="lgTitulo">Lista de precios</h1>
     <p class="muted small" id="lgTexto">Ingresá con tu email y contraseña.</p>
     <div class="field" id="lgMailF"><label for="lgMail">Email</label><input id="lgMail" type="email" autocomplete="username" required></div>
-    <div class="field"><label for="lgPass" id="lgPassL">Contraseña</label><input id="lgPass" type="password" autocomplete="current-password" required minlength="6"></div>
+    <div class="field"><label for="lgPass" id="lgPassL">Contraseña</label><span style="position:relative;display:block"><input id="lgPass" type="password" autocomplete="current-password" required minlength="6" style="padding-right:46px;width:100%;box-sizing:border-box"><button type="button" id="lgOjo" aria-label="Mostrar contraseña" title="Mostrar contraseña" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;padding:6px;margin:0;cursor:pointer;color:inherit;opacity:.65;line-height:0;width:auto;min-height:0;box-shadow:none"></button></span></div>
     <p class="small" id="lgError" role="alert" style="color:var(--up);margin:0 0 12px" hidden></p>
     <button class="pri" type="submit" id="lgBoton" style="width:100%">Ingresar</button>
     <button type="button" id="lgOlvide" class="linkbtn">Me olvidé la contraseña</button>
@@ -993,6 +993,9 @@ function pantallaLogin(modo,msg){modoLogin=modo;$('#login').hidden=false;$('#lgE
   $('#lgBoton').textContent=nueva?'Guardar contraseña':olv?'Mandarme el link':'Ingresar';$('#lgOlvide').hidden=nueva;$('#lgOlvide').textContent=olv?'Volver a ingresar':'Me olvidé la contraseña';
   (nueva?$('#lgPass'):$('#lgMail')).focus()}
 $('#lgOlvide').onclick=()=>pantallaLogin(modoLogin==='olvide'?'entrar':'olvide');
+{const OJO='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  TACHADO='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.9 17.9A10.4 10.4 0 0 1 12 19c-7 0-11-7-11-7a19.5 19.5 0 0 1 5.1-5.9M9.9 4.2A9.9 9.9 0 0 1 12 4c7 0 11 7 11 7a19.6 19.6 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2"/><path d="M1 1l22 22"/></svg>',b=$('#lgOjo'),p=$('#lgPass');
+  b.innerHTML=OJO;b.onclick=()=>{const ver=p.type==='password';p.type=ver?'text':'password';b.innerHTML=ver?TACHADO:OJO;b.title=ver?'Ocultar contraseña':'Mostrar contraseña';b.setAttribute('aria-label',b.title);p.focus()}}
 $('#fLogin').onsubmit=async e=>{e.preventDefault();const b=$('#lgBoton');b.disabled=true;$('#lgError').hidden=true;
   try{if(modoLogin==='entrar'){const {error}=await sb.auth.signInWithPassword({email:$('#lgMail').value.trim(),password:$('#lgPass').value});if(error)throw new Error(/invalid/i.test(error.message)?'Email o contraseña incorrectos.':error.message)}
     else if(modoLogin==='olvide'){const {error}=await sb.auth.resetPasswordForEmail($('#lgMail').value.trim(),{redirectTo:location.origin+location.pathname});if(error)throw error;pantallaLogin('entrar');toast('Si el email está habilitado, te llegó un link para crear una contraseña nueva.',6000)}
