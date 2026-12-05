@@ -196,7 +196,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
       <div class="in"><span>$</span><input id="dolar" inputmode="decimal" autocomplete="off" aria-describedby="dolarAyuda"></div>
       <small id="dolarAyuda">Todas las cuentas a pesos usan este valor</small>
     </div>
-    <div class="usuario" id="usuario" hidden style="grid-column:1/-1;justify-content:flex-end"><span id="usuMail"></span><button type="button" id="bSalir">Salir</button></div>
+    <div class="usuario" id="usuario" hidden style="grid-column:1/-1;justify-content:flex-end"><a href="/admin" id="bPanel" hidden style="margin-right:auto;font-weight:600;text-decoration:none;color:inherit">← Panel general</a><span id="usuMail"></span><button type="button" id="bSalir">Salir</button></div>
   </div>
   <div class="wrap status" id="status">Cargando lista…</div>
 </header>
@@ -1025,8 +1025,14 @@ else{
     if(ses&&ev!=='PASSWORD_RECOVERY'&&!tipoLink){$('#login').hidden=true;$('#usuario').hidden=false;$('#usuMail').textContent=ses.user.email;iniciar()}
     if(ses&&tipoLink){$('#usuario').hidden=false;$('#usuMail').textContent=ses.user.email}
     if(ev==='SIGNED_OUT'&&$('#lgError').hidden)pantallaLogin('entrar')});
+  // Dentro del Panel general (casi.ar/admin/lista-precios): entra solo con la sesión del panel, sin segundo login
+  const enPanel=location.pathname.startsWith('/admin/');
+  if(enPanel){$('#bPanel').hidden=false;$('#bSalir').hidden=true}
+  const entrarConPanel=async()=>{try{const r=await fetch('sesion',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();
+    const {error}=await sb.auth.verifyOtp({token_hash:j.token_hash,type:'magiclink'});if(error)throw error}
+    catch(e){pantallaLogin('entrar','No se pudo entrar con la sesión del panel. Ingresá con tu email y contraseña.')}};
   sb.auth.getSession().then(({data})=>{const ses=data.session;
-    if(tipoLink&&ses)pantallaLogin('nueva');else if(!ses)pantallaLogin('entrar');
+    if(tipoLink&&ses)pantallaLogin('nueva');else if(!ses){if(enPanel){$('#status').textContent='Entrando…';entrarConPanel()}else pantallaLogin('entrar')}
     else{$('#login').hidden=true;$('#usuario').hidden=false;$('#usuMail').textContent=ses.user.email;iniciar()}})}
 }
 </script>
