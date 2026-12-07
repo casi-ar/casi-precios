@@ -709,7 +709,7 @@ function editarProducto(id,borrador){
   <form id="fProd" autocomplete="off"><div class="g2">
    <div class="field"><label for="pCod">SKU</label><input id="pCod" value="${esc(p.codigo)}" placeholder="Se genera al elegir la categoría"${id?'':' data-auto="1"'}></div>
    <div class="field"><label for="pUni">Unidad / presentación</label><input id="pUni" value="${esc(p.unidad)}" placeholder="Par, caja x12, unidad"></div></div>
-   <div class="g2"><div class="field"><label for="pMarca">Marca</label><select id="pMarca">${opcionesMarca(marcaDe(p))}</select></div>
+   <div class="g2"><div class="field"><label for="pMarca">Marca</label><select id="pMarca">${opcionesMarca(p.__marca||marcaDe(p))}</select></div>
    <div class="field"><label for="pLin">Línea <span class="muted small">(opcional)</span></label><input id="pLin" value="${esc(p.linea)}"></div></div>
    <div class="field"><label for="pDesc">Descripción</label><input id="pDesc" required value="${esc(p.descripcion)}"></div>
    <div class="field foto-field"><label for="pFoto">Foto para la web <span class="muted small">(al subirla, el producto se publica solo)</span></label>
@@ -734,7 +734,7 @@ function editarProducto(id,borrador){
   if(id&&$('#pStock'))$('#pStock').onclick=async()=>{try{await reintentar(()=>S.db.doc('productos/'+id).update(p.sinStock?{sinStock:false,sinStockDesde:null}:{sinStock:true,sinStockDesde:nowISO()}));cerrarModal();toast(p.sinStock?'El producto volvió a la lista':'Producto pasado a Sin stock')}catch(er){toast('No se pudo guardar')}};
   if(id)$('#pDel').onclick=async e=>{if(e.target.dataset.ok!=='1'){e.target.dataset.ok='1';e.target.textContent='¿Seguro? Tocá de nuevo';return}
     try{await reintentar(()=>S.db.doc('productos/'+id).delete());borrarEnWeb([p.codigo||id]);cerrarModal();toast('Producto borrado de la lista y de la web')}catch(er){toast('No se pudo borrar')}};
-  const marcaAntes=marcaDe(p)||'';let marcaElegida=marcaAntes;
+  const marcaAntes=marcaDe(p)||'';let marcaElegida=p.__marca||marcaAntes;
   $('#pMarca').onchange=ev=>{const s=ev.target;if(s.value!=='__nueva'){marcaElegida=s.value;return}
     s.value=marcaElegida;const WEB=webBase();if(!WEB){toast('Falta la dirección de la web');return}
     window.open(WEB+'/admin/marcas','_blank','noopener');toast('Cargá la marca en el panel de la web y volvé acá: va a aparecer en el menú',7000);
@@ -745,14 +745,14 @@ function editarProducto(id,borrador){
     const d={...(id?p:{}),codigo:cod,descripcion:acentuar($('#pDesc').value.trim()),unidad:$('#pUni').value.trim(),categoria:$('#pCat').value.trim(),linea:$('#pLin').value.trim(),margenEsp:parseNum($('#pMargE').value),
       moneda:$('#pMon').value,costo:parseNum($('#pCosto').value),margen:parseNum($('#pMarg').value),dolar:parseNum($('#pDol').value),precio:parseNum($('#pPrecio').value),actualizado:nowISO()};
     delete d.id;
-    if(!id&&!e.submitter?.dataset.forzar){const par=parecidos(d.descripcion);if(par.length){avisoRepetido(d,nid,par);return}}
+    if(!id&&!e.submitter?.dataset.forzar){const par=parecidos(d.descripcion);if(par.length){avisoRepetido(d,nid,par,{marca:$('#pMarca').value==='__nueva'?marcaElegida:$('#pMarca').value,foto:$('#pFoto')&&$('#pFoto').files[0]});return}}
     const foto=$('#pFoto')&&$('#pFoto').files[0];
     try{await reintentar(()=>S.db.doc('productos/'+nid).set(d));if(id&&nid!==id){await reintentar(()=>S.db.doc('productos/'+id).delete());avisarCambioSku(id,nid)}
       const mNueva=$('#pMarca').value==='__nueva'?marcaElegida:$('#pMarca').value;if(mNueva!==marcaAntes||nid!==id)avisarMarca(cod,mNueva);cerrarModal();toast(foto?'Guardado · subiendo la foto…':'Guardado',foto?8000:3000)}
     catch(er){toast('No se pudo guardar: '+(er.message||er.code));return}
     if(foto){try{await subirFoto(cod,foto);toast('Guardado · foto subida y producto publicado en la web')}catch(er){toast('Se guardó el producto, pero no se pudo subir la foto: '+er.message,7000)}}}}
 
-function avisoRepetido(d,nid,par){
+function avisoRepetido(d,nid,par,extra={}){
   modal(`<h2 style="margin-bottom:8px">¿Ya lo tenías cargado?</h2><p style="margin:0 0 6px">Vas a agregar <b>${esc(d.descripcion)}</b> (${esc(d.codigo)}).</p>
   <p class="muted small" style="margin:0 0 14px">Encontré ${par.length===1?'un producto parecido':par.length+' productos parecidos'}. Si es uno de estos, mejor usá ese y no queda repetido.</p>
   <div class="list">${par.map(({p})=>`<div class="item" style="display:flex;gap:12px;align-items:center;cursor:default"><div style="flex:1"><span class="code">${esc(p.codigo)}</span> ${p.descontinuado?'<span class="tag alert">descontinuado</span>':p.sinStock?'<span class="tag alert">sin stock</span>':''}<b style="display:block;margin-top:6px">${esc(p.descripcion)}</b><small>${[p.categoria,p.linea].filter(Boolean).map(esc).join(' · ')} · ${money(precioDe(p))}</small></div>
@@ -761,8 +761,9 @@ function avisoRepetido(d,nid,par){
   $('#modalBody').querySelectorAll('[data-usar]').forEach(b=>b.onclick=async()=>{const p=S.productos.find(x=>x.id===b.dataset.usar);if(!p)return;
     if(p.sinStock||p.descontinuado){try{await reintentar(()=>S.db.doc('productos/'+p.id).update({sinStock:false,sinStockDesde:null,descontinuado:false,descontinuadoDesde:null}));toast(`${p.codigo} volvió a la lista. Revisá si hay que actualizarle el precio.`,5000)}catch(er){toast('No se pudo reactivar');return}}
     editarProducto(p.id)});
-  $('#repNuevo').onclick=async()=>{try{await reintentar(()=>S.db.doc('productos/'+nid).set(d));cerrarModal();toast('Producto nuevo guardado: '+d.codigo)}catch(er){toast('No se pudo guardar: '+(er.message||er.code))}};
-  $('#repVolver').onclick=()=>editarProducto(null,d)}
+  $('#repNuevo').onclick=async()=>{try{await reintentar(()=>S.db.doc('productos/'+nid).set(d));if(extra.marca)avisarMarca(d.codigo,extra.marca);cerrarModal();toast(extra.foto?'Producto nuevo guardado · subiendo la foto…':'Producto nuevo guardado: '+d.codigo,extra.foto?8000:3000)}catch(er){toast('No se pudo guardar: '+(er.message||er.code));return}
+    if(extra.foto){try{await subirFoto(d.codigo,extra.foto);toast('Guardado · foto subida y producto publicado en la web')}catch(er){toast('Se guardó el producto, pero no se pudo subir la foto: '+er.message,7000)}}};
+  $('#repVolver').onclick=()=>editarProducto(null,{...d,__marca:extra.marca})}
 
 /* importar lista maestra */
 $('#bImport').onclick=()=>$('#fileImport').click();
