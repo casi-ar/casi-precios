@@ -571,7 +571,7 @@ function abrirMensaje(){
    <form id="fMsg" autocomplete="off">
    <div class="g2"><div class="field"><label>Precio para todos</label><div class="row" style="gap:16px">${opt('mTipo','regular','Regular',o.tipo)}${opt('mTipo','especial','Especial',o.tipo)}</div></div>
    <div class="field"><label>Moneda</label><div class="row" style="gap:16px">${opt('mMon','ARS','Pesos',o.moneda)}${opt('mMon','USD','Dólares',o.moneda)}</div></div></div>
-   <div class="g2"><div class="field"><label>IVA</label><div class="row" style="gap:16px">${opt('mIva','mas','+ IVA',o.iva)}${opt('mIva','incluido','IVA incluido',o.iva)}</div></div>
+   <div class="g2"><div class="field"><label>IVA</label><div class="row" style="gap:16px">${opt('mIva','mas','+ IVA',o.iva)}${opt('mIva','incluido','IVA incluido',o.iva)}${opt('mIva','nada','No aclarar',o.iva)}</div></div>
    <div class="field"><label>&nbsp;</label><label class="check" style="margin:0"><input type="checkbox" id="mLink"${o.link?' checked':''}> Agregar link de la ficha técnica</label></div></div>
    <div class="field"><label for="mSal">Texto de arriba</label><textarea id="mSal" rows="2">${esc(o.saludo)}</textarea></div>
    <div class="field"><label>Productos <span class="muted small">(cambiá el precio de uno en particular si hace falta)</span></label>
@@ -584,7 +584,7 @@ function abrirMensaje(){
     link:$('#mLink').checked,saludo:$('#mSal').value,despedida:$('#mDes').value});
   const armar=()=>{const c=leer();const lineas=[];
     for(const p of prods){const t=porProd[p.id]||c.tipo,v=valor(p,t,c.moneda,c.iva);
-      const precio=v==null?'a consultar':`${fmtV(v,c.moneda)}${c.iva==='mas'?' + IVA':' IVA incluido'}`;
+      const precio=v==null?'a consultar':`${fmtV(v,c.moneda)}${c.iva==='mas'?' + IVA':c.iva==='incluido'?' IVA incluido':''}`;
       $(`[data-pv="${CSS.escape(p.id)}"]`).textContent=v==null?'a consultar':fmtV(v,c.moneda)+(porProd[p.id]?' ('+t+')':'');
       let l=`${p.codigo} · ${nombreLindo(p.descripcion)} — ${precio}${p.sinStock?' (sin stock)':''}`;
       if(c.link){const k=S.links&&S.links[p.codigo];const u=k&&(k.ficha||k.pagina);if(u)l+=`\n   ${k.ficha?'Ficha técnica':'Ver producto'}: ${u}`}
