@@ -177,6 +177,9 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .g2[hidden],.g3[hidden],.field[hidden]{display:none}
 .reg-wrap{position:relative}
+.pv .pv-l{display:block;white-space:nowrap}.pv .pv-l small{opacity:.65;margin-right:4px}
+.aviso-falta{background:var(--warn);border-left-color:var(--up)}
+.sin-cambio>summary{cursor:pointer;padding:6px 0}
 .reg-sug{position:absolute;left:0;right:0;top:100%;z-index:30;margin-top:4px;background:var(--card,#fff);border:1px solid var(--line,#d9dee7);border-radius:12px;box-shadow:0 12px 30px rgba(15,23,42,.18);max-height:320px;overflow:auto;padding:4px}
 .reg-sug button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;cursor:pointer;color:inherit;font:inherit;min-height:0}
 .reg-sug button[aria-selected=true],.reg-sug button:hover{background:rgba(14,165,233,.12)}
@@ -832,7 +835,7 @@ function procesarLineas(f,lines){
   const idx=new Map();lines.forEach((l,i)=>{const ks=new Set([...l.cells.map(normC),...l.text.split(/[\s|;\t]+/).map(normC)]);ks.forEach(k=>{if(k&&!idx.has(k))idx.set(k,i)})});
   const pares=parseReglas(f.reglas).map(r=>({...r,exp:true}));const ya=new Set(pares.map(p=>normC(p.mio)));
   if(f.auto)S.productos.forEach(p=>{if(!ya.has(normC(p.codigo)))pares.push({doc:p.codigo,mio:p.codigo,exp:false})});
-  const cambios=[],faltan=[],sinProd=[];let iguales=0;
+  const cambios=[],faltan=[],sinProd=[],sinCambio=[];let iguales=0;
   // Se agrupan los códigos del documento de cada producto mío
   const grupos=new Map();for(const par of pares){const k=normC(par.mio);if(!grupos.has(k))grupos.set(k,{mio:par.mio,exp:par.exp,docs:[]});const g=grupos.get(k);if(!g.docs.includes(par.doc))g.docs.push(par.doc)}
   for(const g of grupos.values()){const p=porCod.get(normC(g.mio));if(!p){if(g.exp)sinProd.push(g.mio);continue}
@@ -842,8 +845,8 @@ function procesarLineas(f,lines){
     // Si aparecen varios de sus códigos, se toma el precio más alto (para no quedar vendiendo por debajo del costo)
     const m=hall.reduce((a,b)=>b.v>a.v?b:a);const v=ajustar(m.v,f);
     const c=armarCambio(p,f,v,hall.length>1?`${m.d} (el más alto entre ${hall.map(h=>h.d).join(', ')})`:m.d,lines[m.li].text);
-    if(c.antes!=null&&Math.abs(c.antes-c.despues)<0.005&&c.moneda===c.antesMoneda){iguales++;continue}cambios.push(c)}
-  return {cambios,faltan,sinProd,iguales}}
+    if(c.antes!=null&&Math.abs(c.antes-c.despues)<0.005&&c.moneda===c.antesMoneda){iguales++;sinCambio.push(c);continue}cambios.push(c)}
+  return {cambios,faltan,sinProd,iguales,sinCambio}}
 function procesarPorcentaje(f){
   const pct=+f.porcentaje;const cods=parseReglas(f.reglas).map(r=>normC(r.mio));
   const objetivo=cods.length?S.productos.filter(p=>cods.includes(normC(p.codigo))):S.productos.filter(p=>!f.categoria||p.categoria===f.categoria);
@@ -858,7 +861,7 @@ $('#bProcesar').onclick=async e=>{
     if(f.tipo==='porcentaje'){if(vacio(f.porcentaje)){toast('Este documento no tiene porcentaje cargado');return}r=procesarPorcentaje(f)}
     else{let lines=[];if(S.archivo)lines=lines.concat(await leerArchivo(S.archivo));const t=$('#txtDoc').value.trim();if(t)lines=lines.concat(textoALineas(t));
       if(!lines.length){toast('Cargá un archivo o pegá el texto');return}r=procesarLineas(f,lines)}
-    if(!r.cambios.length&&!r.faltan.length&&!r.sinProd.length){toast(r.iguales?`Los ${r.iguales} precios encontrados ya estaban al día`:'No encontré ningún código de tus reglas en el documento');return}
+    if(!r.cambios.length&&!r.faltan.length&&!r.sinProd.length&&!(r.sinCambio||[]).length){toast('No encontré ningún código de tus reglas en el documento');return}
     const id='a'+Date.now().toString(36);
     await reintentar(()=>S.db.doc('actualizaciones/'+id).set({fecha:nowISO(),fuente:f.nombre,fuenteId:f.id,archivo:S.archivo?S.archivo.name:(f.tipo==='porcentaje'?'':'texto pegado'),origen:'página',estado:'pendiente',...r}));
     S.actSel=id;S.excl=new Set();S.archivo=null;$('#fileDoc').value='';$('#nomArchivo').textContent='';$('#txtDoc').value='';location.hash='revisar'}
@@ -866,6 +869,13 @@ $('#bProcesar').onclick=async e=>{
   finally{b.disabled=false;b.textContent='Buscar precios nuevos'}};
 
 /* ---------- revisar ---------- */
+// El producto como quedaría con este cambio (incluye lo que se haya editado a mano en la revisión)
+function conCambio(p,c){const p2={...p};if(c.campo==='costo'){p2.costo=c.despues;p2.moneda=c.moneda||p.moneda||'ARS'}else{p2.precio=c.despues;p2.margen=null}
+  if(c.margen!=null&&c.campo==='costo')p2.margen=c.margen;if(c.margenEsp!=null)p2.margenEsp=c.margenEsp;return p2}
+function preciosDe(c){const p=S.productos.find(x=>x.id===c.id);if(!p)return {regA:c.pvAntes,reg:c.pvDespues,espA:null,esp:null};
+  const p2=conCambio(p,c);return {regA:precioDe(p),reg:precioDe(p2),espA:precioEspDe(p),esp:precioEspDe(p2)}}
+const celdaPV=c=>{const v=preciosDe(c),fl=(a,b)=>a===b||a==null?`<b>${money(b)}</b>`:`${money(a)} → <b>${money(b)}</b>`;
+  return `<span class="pv-l"><small>Regular</small> ${fl(v.regA,v.reg)}</span>${v.esp!=null||v.espA!=null?`<span class="pv-l"><small>Especial</small> ${fl(v.espA,v.esp)}</span>`:''}`};
 const pctDe=c=>(c.antes&&(c.antesMoneda||c.moneda)===c.moneda)?((c.despues-c.antes)/c.antes)*100:(c.pvAntes?((c.pvDespues-c.pvAntes)/c.pvAntes)*100:null);
 const esAlerta=c=>{const p=pctDe(c);return c.antes==null||p==null||Math.abs(p)>=25||c.despues<=0};
 const fmtVal=(v,mon)=>v==null?'—':(mon==='USD'?usd(v):money(v));
@@ -883,22 +893,53 @@ function renderRevisar(){
    <p class="muted small" style="margin:0 0 4px">${fechaHora(a.fecha)}${a.archivo?' · '+esc(a.archivo):''} · cargado desde ${esc(a.origen||'página')}</p><h2>${esc(a.fuente)}</h2>
    <div class="kpis"><div class="kpi"><b class="up">${sube.length}</b><span>suben · promedio ${prom(sube)}</span></div><div class="kpi"><b class="down">${baja.length}</b><span>bajan · promedio ${prom(baja)}</span></div>
    <div class="kpi"><b>${a.iguales||0}</b><span>sin cambios</span></div><div class="kpi" style="${al.length?'background:var(--warn)':''}"><b class="${al.length?'up':''}">${al.length}</b><span>para mirar (±25% o nuevos)</span></div></div>
-   ${(a.faltan||[]).length?`<details class="note" style="margin-bottom:12px"><summary>${a.faltan.length} producto(s) de tus reglas no se encontraron en el documento</summary><ul class="small">${a.faltan.map(x=>`<li><span class="code">${esc(x.codigo)}</span> busqué “${esc(x.doc)}” · ${esc(x.descripcion)} — ${esc(x.motivo)}</li>`).join('')}</ul></details>`:''}
+   ${(a.faltan||[]).length?`<details class="note aviso-falta" open style="margin-bottom:12px"><summary><b>⚠ ${a.faltan.length} producto${a.faltan.length===1?'':'s'} de tus reglas no ${a.faltan.length===1?'está':'están'} en el documento</b> — no se les cambia el precio</summary><ul class="small">${a.faltan.map(x=>`<li><span class="code">${esc(x.codigo)}</span> busqué “${esc(x.doc)}” · ${esc(x.descripcion)} — ${esc(x.motivo)}</li>`).join('')}</ul></details>`:''}
    ${(a.sinProd||[]).length?`<p class="note small">Hay reglas que apuntan a códigos que no existen en tu lista: ${a.sinProd.map(esc).join(', ')}</p>`:''}
    <div class="row" style="margin:14px 0"><label class="check" style="margin:0"><input type="checkbox" id="rSolo"${S.soloAlertas?' checked':''}> Ver sólo los que conviene mirar</label><span class="grow"></span>
    <button id="rTodos">Marcar todos</button><button id="rSinAl">Destildar los dudosos</button></div>
    <div class="scroll"><table class="stack"><thead><tr><th>OK</th><th>Código</th><th>Producto</th><th class="n">Antes</th><th class="n">Ahora</th><th class="n">Cambio</th><th class="n">Precio venta</th></tr></thead><tbody>
-   ${vis.map(c=>{const p=pctDe(c);return `<tr class="${esAlerta(c)?'alert':''}"><td><input type="checkbox" data-c="${esc(c.codigo)}" aria-label="Aplicar ${esc(c.codigo)}" style="width:22px;height:22px;min-height:0;accent-color:var(--brand)"${S.excl.has(c.codigo)?'':' checked'}></td>
+   ${vis.map(c=>{const p=pctDe(c);return `<tr class="${esAlerta(c)?'alert':''} click" data-edit="${esc(c.codigo)}" title="Tocá para editar"><td><input type="checkbox" data-c="${esc(c.codigo)}" aria-label="Aplicar ${esc(c.codigo)}" style="width:22px;height:22px;min-height:0;accent-color:var(--brand)"${S.excl.has(c.codigo)?'':' checked'}></td>
      <td><span class="code">${esc(c.codigo)}</span>${c.doc&&normC(c.doc)!==normC(c.codigo)?`<span class="line">doc: ${esc(c.doc)}</span>`:''}</td>
-     <td>${esc(c.descripcion)} <span class="tag">${c.campo==='costo'?'costo':'precio venta'}</span>${esAlerta(c)?' <span class="tag alert">revisar</span>':''}${c.linea?`<span class="line">“${esc(c.linea)}”</span>`:''}</td>
+     <td>${esc(c.descripcion)} <span class="tag">${c.campo==='costo'?'costo':'precio venta'}</span>${c.editado?' <span class="tag cel">editado</span>':''}${esAlerta(c)?' <span class="tag alert">revisar</span>':''}${c.linea?`<span class="line">“${esc(c.linea)}”</span>`:''}</td>
      <td class="n">${fmtVal(c.antes,c.antesMoneda||c.moneda)}</td><td class="n"><b>${fmtVal(c.despues,c.moneda)}</b></td>
-     <td class="n ${p>0?'up':p<0?'down':''}">${p==null?'nuevo':(p>0?'▲ +':'▼ ')+fmt(p,1)+'%'}</td><td class="n">${money(c.pvAntes)} → <b>${money(c.pvDespues)}</b></td></tr>`}).join('')}
+     <td class="n ${p>0?'up':p<0?'down':''}">${p==null?'nuevo':(p>0?'▲ +':'▼ ')+fmt(p,1)+'%'}</td><td class="n pv">${celdaPV(c)}</td></tr>`}).join('')}
    </tbody></table></div>
-   <div class="row" style="margin-top:18px"><button class="pri" id="rAplicar"${sel.length?'':' disabled'}>Aplicar ${sel.length} cambio${sel.length===1?'':'s'}</button><button class="danger" id="rDescartar">Descartar esta revisión</button><span class="small muted" id="rProg"></span></div></div>`}
+   <p class="small muted" style="margin:8px 0 0">Tocá un producto para cambiar el costo, la moneda o los márgenes antes de aplicar.</p>
+   <div class="row" style="margin-top:18px"><button class="pri" id="rAplicar"${sel.length?'':' disabled'}>Aplicar ${sel.length} cambio${sel.length===1?'':'s'}</button><button class="danger" id="rDescartar">Descartar esta revisión</button><span class="small muted" id="rProg"></span></div>
+   ${(a.sinCambio||[]).length?`<details class="sin-cambio" style="margin-top:22px"><summary><b>${a.sinCambio.length} producto${a.sinCambio.length===1?'':'s'} sin cambio de precio</b> <span class="muted small">(tocá uno para editarlo)</span></summary>
+   <div class="scroll"><table class="stack"><thead><tr><th>Código</th><th>Producto</th><th class="n">Valor</th><th class="n">Precio venta</th></tr></thead><tbody>
+   ${a.sinCambio.map(c=>`<tr class="click" data-edit-sc="${esc(c.codigo)}" title="Tocá para editar"><td><span class="code">${esc(c.codigo)}</span>${c.doc&&normC(c.doc)!==normC(c.codigo)?`<span class="line">doc: ${esc(c.doc)}</span>`:''}</td>
+     <td>${esc(c.descripcion)} <span class="tag">${c.campo==='costo'?'costo':'precio venta'}</span></td><td class="n">${fmtVal(c.despues,c.moneda)}</td><td class="n pv">${celdaPV(c)}</td></tr>`).join('')}
+   </tbody></table></div></details>`:''}</div>`}
+function editarCambio(a,cod,deSinCambio){
+  const lista=deSinCambio?(a.sinCambio||[]):(a.cambios||[]);const c0=lista.find(x=>x.codigo===cod);if(!c0)return;
+  const p=S.productos.find(x=>x.id===c0.id)||{};const esCosto=c0.campo==='costo';
+  const mR=c0.margen!=null?c0.margen:(vacio(p.margen)?'':p.margen),mE=c0.margenEsp!=null?c0.margenEsp:(vacio(p.margenEsp)?'':p.margenEsp);
+  modal(`<h3 style="margin-bottom:4px">${esc(c0.descripcion)}</h3><p class="muted small" style="margin:0 0 14px"><span class="code">${esc(c0.codigo)}</span>${c0.doc?' · doc: '+esc(c0.doc):''}${c0.original?' · el documento decía '+fmtVal(c0.original.despues,c0.original.moneda):''}</p>
+   <form id="fEdC" autocomplete="off"><div class="g2"><div class="field"><label for="eVal">${esCosto?'Costo nuevo':'Precio de venta nuevo'}</label><input id="eVal" inputmode="decimal" value="${esc(String(c0.despues??'').replace('.',','))}"></div>
+   ${esCosto?`<div class="field"><label for="eMon">Moneda del costo</label><select id="eMon"><option value="ARS"${c0.moneda!=='USD'?' selected':''}>Pesos</option><option value="USD"${c0.moneda==='USD'?' selected':''}>Dólares</option></select></div>`:'<div></div>'}</div>
+   ${esCosto?`<div class="g2"><div class="field"><label for="eMR">Margen regular %</label><input id="eMR" inputmode="decimal" value="${esc(String(mR).replace('.',','))}"></div>
+   <div class="field"><label for="eME">Margen especial %</label><input id="eME" inputmode="decimal" value="${esc(String(mE).replace('.',','))}" placeholder="${esc(S.cfg.margenEsp??'')} (general)"></div></div>`:''}
+   <div class="note small" id="ePrev" style="margin:4px 0 16px"></div>
+   <div class="row"><button class="pri" type="submit">Guardar en la revisión</button>${c0.original?'<button type="button" id="eOrig">Volver a lo del documento</button>':''}<button type="button" id="eCan">Cancelar</button></div></form>`);
+  const leer=()=>{const c={...c0,despues:parseNum($('#eVal').value)};if(esCosto){c.moneda=$('#eMon').value;const r=$('#eMR').value.trim(),e=$('#eME').value.trim();c.margen=r===''?null:parseNum(r);c.margenEsp=e===''?null:parseNum(e)}return c};
+  const prev=()=>{const c=leer();if(c.despues==null||isNaN(c.despues)){$('#ePrev').textContent='Escribí un número';return}const v=preciosDe(c);
+    $('#ePrev').innerHTML=`Precio regular: <b>${money(v.reg)}</b>${v.esp!=null?` · Precio especial: <b>${money(v.esp)}</b>`:''}`};
+  prev();$('#fEdC').addEventListener('input',prev);$('#eCan').onclick=cerrarModal;
+  const guardar=async c=>{const ca=[...(a.cambios||[])],sc=[...(a.sinCambio||[])];
+    const i=(deSinCambio?sc:ca).findIndex(x=>x.codigo===cod);(deSinCambio?sc:ca).splice(i,1);
+    c.pvDespues=preciosDe(c).reg;if(!deSinCambio||c.editado)ca.splice(deSinCambio?ca.length:i,0,c);
+    try{await reintentar(()=>S.db.doc('actualizaciones/'+a.id).update({cambios:ca,sinCambio:sc,iguales:sc.length}));a.cambios=ca;a.sinCambio=sc;a.iguales=sc.length;S.excl.delete(cod);cerrarModal();toast('Guardado en la revisión')}
+    catch(er){toast('No se pudo guardar: '+(er.message||er.code))}};
+  if(c0.original)$('#eOrig').onclick=()=>{const c={...c0,...c0.original,margen:null,margenEsp:null,editado:false};delete c.original;guardar(c)};
+  $('#fEdC').onsubmit=e=>{e.preventDefault();const c=leer();if(c.despues==null||isNaN(c.despues)){toast('Escribí un número válido');return}
+    c.original=c0.original||{despues:c0.despues,moneda:c0.moneda};c.editado=true;guardar(c)}}
 $('#chipsPend').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b){S.actSel=b.dataset.id;S.excl=new Set();renderRevisar()}});
 $('#revCont').addEventListener('change',e=>{if(e.target.dataset.c){e.target.checked?S.excl.delete(e.target.dataset.c):S.excl.add(e.target.dataset.c);const a=S.acts.find(x=>x.id===S.actSel);const n=(a.cambios||[]).filter(c=>!S.excl.has(c.codigo)).length;const b=$('#rAplicar');b.textContent=`Aplicar ${n} cambio${n===1?'':'s'}`;b.disabled=!n}
   if(e.target.id==='rSolo'){S.soloAlertas=e.target.checked;renderRevisar()}});
-$('#revCont').addEventListener('click',async e=>{const a=S.acts.find(x=>x.id===S.actSel);if(!a)return;const t=e.target.closest('button');if(!t)return;
+$('#revCont').addEventListener('click',async e=>{const a=S.acts.find(x=>x.id===S.actSel);if(!a)return;
+  if(!e.target.closest('input,button,summary')){const tr=e.target.closest('tr[data-edit],tr[data-edit-sc]');if(tr){editarCambio(a,tr.dataset.edit||tr.dataset.editSc,!!tr.dataset.editSc);return}}
+  const t=e.target.closest('button');if(!t)return;
   if(t.id==='rTodos'){S.excl=new Set();renderRevisar()}
   if(t.id==='rSinAl'){S.excl=new Set((a.cambios||[]).filter(esAlerta).map(c=>c.codigo));renderRevisar()}
   if(t.id==='rDescartar'){if(t.dataset.ok!=='1'){t.dataset.ok='1';t.textContent='¿Descartar? Tocá de nuevo';return}
@@ -906,6 +947,7 @@ $('#revCont').addEventListener('click',async e=>{const a=S.acts.find(x=>x.id===S
   if(t.id==='rAplicar'){const sel=(a.cambios||[]).filter(c=>!S.excl.has(c.codigo));t.disabled=true;const ts=nowISO();
     try{await enLotes(sel,c=>{if(!S.productos.some(p=>p.id===c.id))return Promise.resolve();
         const u=c.campo==='costo'?{costo:c.despues,moneda:c.moneda||'ARS',actualizado:ts,ultimaFuente:a.fuente}:{precio:c.despues,margen:null,actualizado:ts,ultimaFuente:a.fuente};
+        if(c.campo==='costo'&&c.margen!=null)u.margen=c.margen;if(c.margenEsp!=null)u.margenEsp=c.margenEsp;
         return S.db.doc('productos/'+c.id).update(u)},n=>$('#rProg').textContent=`Aplicando… ${n} de ${sel.length}`);
       await reintentar(()=>S.db.doc('actualizaciones/'+a.id).update({estado:'aplicada',aplicada:ts,aplicados:sel.map(c=>c.codigo)}));
       toast(`Listo: ${sel.length} precios actualizados`,5000);S.excl=new Set()}
