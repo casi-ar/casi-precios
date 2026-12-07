@@ -469,7 +469,7 @@ function fotoDe(p){const f=S.fotos&&S.fotos[p.codigo];
     return `<button type="button" class="nofoto" data-subir-foto="${esc(p.codigo)}" title="Subir foto (se publica en la web)">+</button>`}
   const img=`<img src="${esc(f.foto)}" alt="" loading="lazy" width="44" height="44">`;
   return f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener" title="Ver en la web" onclick="event.stopPropagation()">${img}</a>`:img}
-async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;S.marcas=j.marcas||{};S.listaMarcas=j.listaMarcas||[];S.noWeb=new Set(j.noWeb||[]);S.links=j.links||{};S.fotosOk=true;mandarPrecios();if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
+async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;for(const [k,v] of Object.entries(S.fotosNuevas||{}))if(!S.fotos[k])S.fotos[k]=v;S.marcas=j.marcas||{};S.listaMarcas=j.listaMarcas||[];S.noWeb=new Set(j.noWeb||[]);S.links=j.links||{};S.fotosOk=true;mandarPrecios();if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
 // Marca del producto: viene de la web (se carga en el panel, junto con el logo de la marca)
 function marcaDe(p){return (S.marcas&&S.marcas[p.codigo])||''}
 /*
@@ -523,7 +523,7 @@ async function subirFoto(sku,file){
   const fd=new FormData();fd.append('sku',sku);fd.append('foto',await aWebp(src,1600,0.84));fd.append('foto_sm',await aWebp(src,600,0.8));
   const r=await fetch(WEB+'/api/lista/foto',{method:'POST',headers:{Authorization:'Bearer '+token},body:fd});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'No se pudo subir');
-  S.fotos=S.fotos||{};S.fotos[sku]={foto:j.foto,url:j.url};renderLista();return j}
+  S.fotos=S.fotos||{};S.fotos[sku]={foto:j.foto,url:j.url};S.fotosNuevas=S.fotosNuevas||{};S.fotosNuevas[sku]=S.fotos[sku];renderLista();return j}
 // Avisa a la web que cambió algún producto, para que se actualice al instante (nombre, SKU, sin stock, productos nuevos).
 // Espera 3 segundos por si se guardan varios seguidos (por ejemplo al importar un Excel) y manda un solo aviso.
 let avisoWebTimer=null;
