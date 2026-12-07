@@ -438,7 +438,7 @@ const textoBusq=p=>[p.codigo,p.descripcion,p.categoria,p.linea].join(' ');
 let _fx={ref:null,n:0,t:0,idx:null};
 function busqueda(q,elNota){const nota=$(elNota);if(!q){if(nota)nota.textContent='';return null}
   const L=S.productos;if(_fx.ref!==L||_fx.n!==L.length||Date.now()-_fx.t>30000)_fx={ref:L,n:L.length,t:Date.now(),idx:Flex.indice(L.map(textoBusq))};
-  const r=Flex.interpretar(q,_fx.idx);if(nota)nota.textContent=r.corregido?`Buscando “${r.grupos.map(g=>g.join(' o ')).join(' + ')}”`:'';return r.grupos}
+  const r=Flex.interpretar(q,_fx.idx);if(nota)nota.textContent=r.corregido?`Buscando “${r.grupos.map(g=>g.filter(f=>!g.includes(f+'s')&&!g.includes(f+'es')).join(' o ')).join(' + ')}”`:'';return r.grupos}
 function filtrados(){const g=busqueda($('#q').value.trim(),'#qNota'),c=$('#fCat').value;
   return S.productos.filter(p=>activo(p)&&(!c||p.categoria===c)&&(!S.soloSinFoto||sinFoto(p))&&(!g||Flex.coincide(textoBusq(p),g)))
    .sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}))}

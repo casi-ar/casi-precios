@@ -63,15 +63,20 @@
     if (idx.todo.includes(t) || /\d/.test(t) || t.length <= 2) return [t];
     // plurales: "guantes" → "guante", "botines" → "botin", "luces" → "luz"
     for (const base of [t.replace(/ces$/, 'z'), t.replace(/es$/, ''), t.replace(/s$/, '')]) if (base !== t && idx.palabras.has(base)) return [base];
-    const st = sonido(t), max = tolerancia(t.length);
+    // se compara lo escrito y también su singular ("votines" → "votin" → botín)
+    const variantes = [...new Set([t, t.replace(/es$/, ''), t.replace(/s$/, '')])].filter((v) => v.length >= 3);
+    const max = tolerancia(t.length);
     let mejor = max + 1, lista = [];
-    for (const [w, sw] of idx.palabras) {
-      // la palabra entera, o su comienzo (si todavía se está escribiendo)
-      const d = Math.min(
-        distancia(st, sw, max), distancia(t, w, max),
-        w.length > t.length ? distancia(st, sonido(w.slice(0, t.length)), max) + 0.5 : 99,
-      );
-      if (d < mejor) { mejor = d; lista = [w]; } else if (d === mejor && d <= max) lista.push(w);
+    for (const v of variantes) {
+      const sv = sonido(v), extra = v === t ? 0 : 0.25;
+      for (const [w, sw] of idx.palabras) {
+        // la palabra entera, o su comienzo (si todavía se está escribiendo)
+        const d = extra + Math.min(
+          distancia(sv, sw, max), distancia(v, w, max),
+          w.length > v.length ? distancia(sv, sonido(w.slice(0, v.length)), max) + 0.5 : 99,
+        );
+        if (d < mejor) { mejor = d; lista = [w]; } else if (d === mejor && d <= max && !lista.includes(w)) lista.push(w);
+      }
     }
     return mejor <= max ? lista.slice(0, 6) : [t];
   }
