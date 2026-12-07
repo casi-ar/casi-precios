@@ -472,6 +472,44 @@ function fotoDe(p){const f=S.fotos&&S.fotos[p.codigo];
 async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;S.marcas=j.marcas||{};S.listaMarcas=j.listaMarcas||[];S.noWeb=new Set(j.noWeb||[]);S.links=j.links||{};S.fotosOk=true;mandarPrecios();if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
 // Marca del producto: viene de la web (se carga en el panel, junto con el logo de la marca)
 function marcaDe(p){return (S.marcas&&S.marcas[p.codigo])||''}
+/*
+ * Encuadre automático de fotos de producto: si la foto tiene fondo blanco (o transparente),
+ * se recorta el fondo sobrante y el producto se centra en un cuadrado blanco, siempre con el mismo margen.
+ * Así todas las fotos quedan del mismo tamaño aproximado y a la misma distancia del borde.
+ * Si la foto NO tiene fondo blanco (una foto "de ambiente"), se deja como está.
+ */
+async function encuadrarFoto(file, lado = 1600, ocupa = 0.8) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k0 = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  const W = Math.max(1, Math.round(bmp.width * k0)), H = Math.max(1, Math.round(bmp.height * k0));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.drawImage(bmp, 0, 0, W, H); bmp.close?.();
+  const d = x.getImageData(0, 0, W, H).data;
+  const blanco = (px, py) => { const i = (py * W + px) * 4; return d[i] > 238 && d[i + 1] > 238 && d[i + 2] > 238; };
+  // ¿El borde de la foto es blanco? (miramos todo el contorno)
+  let claros = 0, total = 0;
+  for (let px = 0; px < W; px += 2) { total += 2; claros += blanco(px, 0) + blanco(px, H - 1); }
+  for (let py = 0; py < H; py += 2) { total += 2; claros += blanco(0, py) + blanco(W - 1, py); }
+  if (claros / total < 0.7) return null; // foto con fondo de color: no se toca
+  // Caja del producto: filas y columnas con algo que no sea blanco (ignorando puntitos sueltos)
+  const minPx = Math.max(2, Math.round(Math.min(W, H) * 0.004));
+  const filaCon = (py) => { let n = 0; for (let px = 0; px < W; px++) if (!blanco(px, py) && ++n >= minPx) return true; return false; };
+  const colCon = (px) => { let n = 0; for (let py = 0; py < H; py++) if (!blanco(px, py) && ++n >= minPx) return true; return false; };
+  let y0 = 0; while (y0 < H && !filaCon(y0)) y0++;
+  let y1 = H - 1; while (y1 > y0 && !filaCon(y1)) y1--;
+  let x0 = 0; while (x0 < W && !colCon(x0)) x0++;
+  let x1 = W - 1; while (x1 > x0 && !colCon(x1)) x1--;
+  if (y0 >= y1 || x0 >= x1) return null;
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  const out = document.createElement('canvas'); out.width = out.height = lado;
+  const o = out.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, lado, lado);
+  o.imageSmoothingEnabled = true; o.imageSmoothingQuality = 'high';
+  const k = Math.min((lado * ocupa) / bw, (lado * ocupa) / bh);
+  const dw = bw * k, dh = bh * k;
+  o.drawImage(c, x0, y0, bw, bh, (lado - dw) / 2, (lado - dh) / 2, dw, dh);
+  return out;
+}
 // Achica la foto en el navegador (WebP grande y chica) antes de subirla
 async function aWebp(file,max,q){const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});const k=Math.min(1,max/Math.max(bmp.width,bmp.height));
   const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
@@ -481,7 +519,8 @@ async function aWebp(file,max,q){const bmp=await createImageBitmap(file,{imageOr
 async function subirFoto(sku,file){
   const WEB=webBase();if(!WEB)throw new Error('Falta configurar la web');
   const {data}=await sb.auth.getSession();const token=data&&data.session&&data.session.access_token;if(!token)throw new Error('Volvé a ingresar');
-  const fd=new FormData();fd.append('sku',sku);fd.append('foto',await aWebp(file,1600,0.84));fd.append('foto_sm',await aWebp(file,600,0.8));
+  const src=(await encuadrarFoto(file).catch(()=>null))||file;
+  const fd=new FormData();fd.append('sku',sku);fd.append('foto',await aWebp(src,1600,0.84));fd.append('foto_sm',await aWebp(src,600,0.8));
   const r=await fetch(WEB+'/api/lista/foto',{method:'POST',headers:{Authorization:'Bearer '+token},body:fd});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'No se pudo subir');
   S.fotos=S.fotos||{};S.fotos[sku]={foto:j.foto,url:j.url};renderLista();return j}
