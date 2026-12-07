@@ -175,6 +175,13 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 @media(max-width:600px){.g2,.g3{grid-template-columns:minmax(0,1fr)}.logo{width:58px;height:58px}table{font-size:13px}.card{padding:16px}
  .stack thead tr:first-child{display:none}.stack thead{display:none}.stack tr{display:grid;padding:12px 14px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;white-space:normal;color:var(--muted);font-size:12px}.stack td:empty{display:none}.stack td.sep{border:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.g2[hidden],.g3[hidden],.field[hidden]{display:none}
+.reg-wrap{position:relative}
+.reg-sug{position:absolute;left:0;right:0;top:100%;z-index:30;margin-top:4px;background:var(--card,#fff);border:1px solid var(--line,#d9dee7);border-radius:12px;box-shadow:0 12px 30px rgba(15,23,42,.18);max-height:320px;overflow:auto;padding:4px}
+.reg-sug button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;cursor:pointer;color:inherit;font:inherit;min-height:0}
+.reg-sug button[aria-selected=true],.reg-sug button:hover{background:rgba(14,165,233,.12)}
+.reg-sug button small{display:block;opacity:.7;font-size:12px;margin-top:2px}
+.reg-sug .reg-vacio{padding:10px;opacity:.7;font-size:14px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const r=c.closest('table').querySelector('thead tr:last-child');c.dataset.l=c.dataset.lab||r?.cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -691,13 +698,17 @@ $('#fileImport').onchange=async e=>{const f=e.target.files[0];e.target.value='';
 
 /* ---------- documentos y reglas ---------- */
 const TIPOS={pdf:'PDF',excel:'Excel',texto:'Texto escrito',porcentaje:'Aumento en %'};
-function parseReglas(t){return String(t||'').split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!l.startsWith('#')).map(l=>{const p=l.split(/\s*(?:=>|→|->|;|\t|=)\s*/).filter(Boolean);return {doc:p[0],mio:p[1]||p[0]}})}
+// Una regla por línea: "código del documento = mi SKU". Se pueden poner varios códigos del documento separados por coma
+// ("A1, A2, A3 = GUA-001") y al final un comentario con el nombre ("  # GUANTE …"), que no se tiene en cuenta.
+function parseReglas(t){return String(t||'').split(/\r?\n/).map(l=>l.replace(/\s+#\s.*$/,'').trim()).filter(l=>l&&!l.startsWith('#')).flatMap(l=>{const p=l.split(/\s*(?:=>|→|->|;|\t|=)\s*/).filter(Boolean);
+  if(!p[1])return [{doc:p[0],mio:p[0]}];return p[0].split(/\s*,\s*/).filter(Boolean).map(doc=>({doc,mio:p[1].trim()}))})}
+const nReglas=t=>new Set(parseReglas(t).map(r=>normC(r.mio))).size;
 function resumenFuente(f){if(!f)return '';const r=parseReglas(f.reglas).length;
   if(f.tipo==='porcentaje')return `Aumento de ${fmt(f.porcentaje,1)}% · ${r?r+' códigos':(f.categoria?'toda la categoría '+f.categoria:'todos los productos')}`;
-  return [TIPOS[f.tipo],f.campo==='precio'?'reemplaza el precio de venta':'actualiza el costo',`${r} regla${r===1?'':'s'} de código`,f.auto&&'+ códigos iguales automáticos',+f.bonif?`bonificación ${fmt(f.bonif,1)}%`:'',f.conIva&&'trae IVA incluido',f.moneda&&('precios en '+(f.moneda==='USD'?'dólares':'pesos'))].filter(Boolean).join(' · ')}
+  return [TIPOS[f.tipo],f.campo==='precio'?'reemplaza el precio de venta':'actualiza el costo',`${nReglas(f.reglas)} producto${nReglas(f.reglas)===1?'':'s'} con reglas`,f.auto&&'+ códigos iguales automáticos',+f.bonif?`bonificación ${fmt(f.bonif,1)}%`:'',f.conIva&&'trae IVA incluido',f.moneda&&('precios en '+(f.moneda==='USD'?'dólares':'pesos'))].filter(Boolean).join(' · ')}
 function renderFuentes(){
   if(!S.fuenteSel&&S.fuentes.length)S.fuenteSel=S.fuentes[0].id;
-  $('#listaFuentes').innerHTML=S.fuentes.length?S.fuentes.map(f=>`<button class="item" type="button" data-id="${esc(f.id)}" aria-pressed="${f.id===S.fuenteSel}"><b>${esc(f.nombre)}</b><small>${esc(TIPOS[f.tipo]||'')} · ${parseReglas(f.reglas).length} reglas</small></button>`).join(''):'<p class="muted">Todavía no hay documentos.</p>';
+  $('#listaFuentes').innerHTML=S.fuentes.length?S.fuentes.map(f=>`<button class="item" type="button" data-id="${esc(f.id)}" aria-pressed="${f.id===S.fuenteSel}"><b>${esc(f.nombre)}</b><small>${esc(TIPOS[f.tipo]||'')} · ${nReglas(f.reglas)} productos</small></button>`).join(''):'<p class="muted">Todavía no hay documentos.</p>';
   formFuente(S.fuentes.find(f=>f.id===S.fuenteSel)||(S.fuenteSel==='nueva'?null:undefined))}
 $('#listaFuentes').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b){S.fuenteSel=b.dataset.id;renderFuentes()}});
 $('#bNuevaFuente').onclick=()=>{S.fuenteSel='nueva';renderFuentes();$('#ffNom').focus()};
@@ -715,15 +726,15 @@ function formFuente(f){
   <div class="field no-pct"><label class="check"><input type="checkbox" id="ffIva"${f.conIva?' checked':''}> El documento trae precios con IVA incluido (se lo saco)</label></div>
   <div class="g2 si-pct"><div class="field"><label for="ffPct">Porcentaje de aumento (negativo para baja)</label><input id="ffPct" inputmode="decimal" value="${esc(f.porcentaje??'')}" placeholder="8"></div>
   <div class="field"><label for="ffCat">Categoría (si no ponés códigos)</label><select id="ffCat">${opciones(unicos('categoria'),f.categoria,'Todos los productos')}</select></div></div>
-  <div class="field"><label for="ffReg"><span class="no-pct">Reglas: <b>código en el documento = mi SKU</b>, una por línea</span><span class="si-pct">SKU a aumentar, uno por línea (vacío = la categoría elegida)</span></label>
-  <textarea id="ffReg" placeholder="AS-CS-01 = CAS-100&#10;GN9 = GN-09">${esc(f.reglas)}</textarea><p class="small muted" id="ffRegInfo" style="margin:5px 0 0"></p></div>
+  <div class="field"><label for="ffReg"><span class="no-pct">Reglas: <b>código en el documento = mi producto</b>, una por línea. Después del <b>=</b> escribí el nombre, SKU o marca y elegilo de la lista. Para varios códigos del documento: <b>A1, A2 = GUA-001</b></span><span class="si-pct">Productos a aumentar, uno por línea: escribí el nombre, SKU o marca y elegilo (vacío = la categoría elegida)</span></label>
+  <div class="reg-wrap"><textarea id="ffReg" spellcheck="false" placeholder="AS-CS-01 = CAS-100&#10;GN9, GN9-L = guante nitrilo…">${esc(f.reglas)}</textarea><div id="ffSug" class="reg-sug" role="listbox" hidden></div></div><p class="small muted" id="ffRegInfo" style="margin:5px 0 0"></p></div>
   <div class="field no-pct"><label class="check"><input type="checkbox" id="ffAuto"${f.auto?' checked':''}> Además, si un código del documento es igual a uno de mis SKU, actualizarlo aunque no esté en las reglas</label></div>
   <div class="field"><label for="ffNotas">Notas</label><input id="ffNotas" value="${esc(f.notas)}" placeholder="Llega por mail el día 1 de cada mes"></div>
   <div class="row"><button class="pri" type="submit">Guardar documento</button>${f.id?'<button type="button" class="danger" id="ffDel">Borrar</button>':''}</div>`;
   const tipo=()=>{const pct=$('#ffTipo').value==='porcentaje';el.querySelectorAll('.no-pct').forEach(x=>x.hidden=pct);el.querySelectorAll('.si-pct').forEach(x=>x.hidden=!pct)};
   const info=()=>{const r=parseReglas($('#ffReg').value);const ids=new Set(S.productos.map(p=>normC(p.codigo)));const mal=r.filter(x=>!ids.has(normC(x.mio)));
-    $('#ffRegInfo').textContent=`${r.length} regla${r.length===1?'':'s'}`+(mal.length?` · ${mal.length} SKU no existen en la lista: ${mal.slice(0,6).map(x=>x.mio).join(', ')}${mal.length>6?'…':''}`:'')};
-  tipo();info();$('#ffTipo').onchange=tipo;$('#ffReg').oninput=info;
+    const np=new Set(r.map(x=>normC(x.mio))).size;$('#ffRegInfo').textContent=`${np} producto${np===1?'':'s'} · ${r.length} código${r.length===1?'':'s'} del documento`+(mal.length?` · ${mal.length} SKU no existen en la lista: ${mal.slice(0,6).map(x=>x.mio).join(', ')}${mal.length>6?'…':''}`:'')};
+  tipo();info();$('#ffTipo').onchange=tipo;$('#ffReg').oninput=info;buscadorReglas();
   if(f.id)$('#ffDel').onclick=async e=>{if(e.target.dataset.ok!=='1'){e.target.dataset.ok='1';e.target.textContent='¿Seguro? Tocá de nuevo';return}
     await reintentar(()=>S.db.doc('fuentes/'+f.id).delete());S.fuenteSel=null;toast('Documento borrado')};
   el.onsubmit=async e=>{e.preventDefault();const nom=$('#ffNom').value.trim();if(!nom)return;
@@ -731,6 +742,48 @@ function formFuente(f){
       posicion:$('#ffPos').value,columna:$('#ffCol').value.trim().toUpperCase(),conIva:$('#ffIva').checked,porcentaje:parseNum($('#ffPct').value),categoria:$('#ffCat').value,reglas:$('#ffReg').value,auto:$('#ffAuto').checked,notas:$('#ffNotas').value.trim(),editado:nowISO()};
     const id=f.id||('f'+Date.now().toString(36));
     try{await reintentar(()=>S.db.doc('fuentes/'+id).set(d));S.fuenteSel=id;document.activeElement.blur();toast('Documento guardado');renderFuentes()}catch(er){toast('No se pudo guardar: '+(er.message||er.code))}}}
+
+/* Buscador de productos dentro de las reglas: después del "=" (o en toda la línea si es un aumento en %)
+   se escribe nombre, SKU, marca o categoría y se elige el producto; queda "código = SKU  # NOMBRE". */
+function buscadorReglas(){
+  const ta=$('#ffReg'),box=$('#ffSug');let items=[],sel=0,idx=null,tramo=null;
+  const texto=p=>[p.codigo,p.descripcion,marcaDe(p),p.categoria,p.linea].join(' ');
+  const cerrar=()=>{box.hidden=true;items=[];tramo=null};
+  function analizar(){
+    const v=ta.value,pos=ta.selectionStart;if(pos!==ta.selectionEnd)return cerrar();
+    const ini=v.lastIndexOf('\n',pos-1)+1,finL=v.indexOf('\n',pos),fin=finL<0?v.length:finL,linea=v.slice(ini,fin);
+    if(linea.trim().startsWith('#'))return cerrar();
+    const pct=$('#ffTipo').value==='porcentaje',eq=linea.indexOf('=');
+    let desde;if(pct)desde=ini;else{if(eq<0||pos<=ini+eq)return cerrar();desde=ini+eq+1}
+    const q=v.slice(desde,pos).replace(/\s+#\s.*$/,'').trim();
+    if(!q||q.startsWith('#'))return cerrar();
+    // si ya hay un SKU exacto elegido, no molestar
+    if(S.productos.some(p=>normC(p.codigo)===normC(q))&&/\s#\s/.test(linea))return cerrar();
+    const L=S.productos.filter(p=>!p.descontinuado);
+    if(!idx)idx=Flex.indice(L.map(texto));
+    const g=Flex.interpretar(q,idx).grupos,nq=Flex.norm(q);
+    items=L.filter(p=>Flex.coincide(texto(p),g))
+      .map(p=>({p,s:Flex.norm(p.codigo).startsWith(nq)?0:Flex.norm(p.descripcion).startsWith(nq)?1:2}))
+      .sort((a,b)=>a.s-b.s||((a.p.orden??1e9)-(b.p.orden??1e9))).slice(0,8).map(x=>x.p);
+    tramo={desde,fin};sel=0;pintar()}
+  function pintar(){
+    if(!items.length){box.innerHTML='<div class="reg-vacio">No encontré productos con eso</div>';box.hidden=false;return}
+    box.innerHTML=items.map((p,i)=>`<button type="button" role="option" data-i="${i}" aria-selected="${i===sel}"><span class="code">${esc(p.codigo)}</span> <b>${esc(p.descripcion)}</b><small>${esc([marcaDe(p),p.categoria].filter(Boolean).join(' · '))}</small></button>`).join('');
+    box.hidden=false}
+  function elegir(i){const p=items[i];if(!p||!tramo)return;const v=ta.value;
+    const ins=` ${p.codigo}  # ${p.descripcion}`.replace(/^ /,$('#ffTipo').value==='porcentaje'?'':' ');
+    const resto=v.slice(tramo.fin),nueva=v.slice(0,tramo.desde)+ins+(resto?resto:'\n');
+    ta.value=nueva;const c=tramo.desde+ins.length+1;ta.focus();ta.setSelectionRange(c,c);cerrar();ta.dispatchEvent(new Event('input'))}
+  ta.addEventListener('input',()=>{idx=idx;analizar()});
+  ta.addEventListener('click',analizar);
+  ta.addEventListener('keydown',e=>{if(box.hidden||!items.length)return;
+    if(e.key==='ArrowDown'){e.preventDefault();sel=(sel+1)%items.length;pintar()}
+    else if(e.key==='ArrowUp'){e.preventDefault();sel=(sel-1+items.length)%items.length;pintar()}
+    else if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();elegir(sel)}
+    else if(e.key==='Escape'){e.preventDefault();cerrar()}});
+  ta.addEventListener('blur',()=>setTimeout(()=>{if(!box.contains(document.activeElement))cerrar()},150));
+  box.addEventListener('mousedown',e=>e.preventDefault());
+  box.addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)elegir(+b.dataset.i)})}
 
 /* ---------- actualizar ---------- */
 function renderActualizar(){
@@ -780,10 +833,15 @@ function procesarLineas(f,lines){
   const pares=parseReglas(f.reglas).map(r=>({...r,exp:true}));const ya=new Set(pares.map(p=>normC(p.mio)));
   if(f.auto)S.productos.forEach(p=>{if(!ya.has(normC(p.codigo)))pares.push({doc:p.codigo,mio:p.codigo,exp:false})});
   const cambios=[],faltan=[],sinProd=[];let iguales=0;
-  for(const par of pares){const p=porCod.get(normC(par.mio));if(!p){if(par.exp)sinProd.push(par.mio);continue}
-    const li=idx.get(normC(par.doc));if(li==null){if(par.exp)faltan.push({codigo:p.codigo,doc:par.doc,descripcion:p.descripcion||'',motivo:'no aparece en el documento'});continue}
-    let v=precioEnLinea(lines[li],normC(par.doc),f);if(v==null){if(par.exp)faltan.push({codigo:p.codigo,doc:par.doc,descripcion:p.descripcion||'',motivo:'la línea no tiene precio'});continue}
-    v=ajustar(v,f);const c=armarCambio(p,f,v,par.doc,lines[li].text);
+  // Se agrupan los códigos del documento de cada producto mío
+  const grupos=new Map();for(const par of pares){const k=normC(par.mio);if(!grupos.has(k))grupos.set(k,{mio:par.mio,exp:par.exp,docs:[]});const g=grupos.get(k);if(!g.docs.includes(par.doc))g.docs.push(par.doc)}
+  for(const g of grupos.values()){const p=porCod.get(normC(g.mio));if(!p){if(g.exp)sinProd.push(g.mio);continue}
+    const hall=[];let sinPrecio=false;
+    for(const d of g.docs){const li=idx.get(normC(d));if(li==null)continue;const v=precioEnLinea(lines[li],normC(d),f);if(v==null){sinPrecio=true;continue}hall.push({d,li,v})}
+    if(!hall.length){if(g.exp)faltan.push({codigo:p.codigo,doc:g.docs.join(', '),descripcion:p.descripcion||'',motivo:sinPrecio?'la línea no tiene precio':'no aparece en el documento'});continue}
+    // Si aparecen varios de sus códigos, se toma el precio más alto (para no quedar vendiendo por debajo del costo)
+    const m=hall.reduce((a,b)=>b.v>a.v?b:a);const v=ajustar(m.v,f);
+    const c=armarCambio(p,f,v,hall.length>1?`${m.d} (el más alto entre ${hall.map(h=>h.d).join(', ')})`:m.d,lines[m.li].text);
     if(c.antes!=null&&Math.abs(c.antes-c.despues)<0.005&&c.moneda===c.antesMoneda){iguales++;continue}cambios.push(c)}
   return {cambios,faltan,sinProd,iguales}}
 function procesarPorcentaje(f){
