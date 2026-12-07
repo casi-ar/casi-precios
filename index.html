@@ -177,6 +177,11 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .g2[hidden],.g3[hidden],.field[hidden]{display:none}
 .reg-wrap{position:relative}
+#fMsg textarea{font-family:inherit;min-height:64px}
+.msg-prods{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto;border:1px solid var(--line,#d9dee7);border-radius:12px;padding:8px}
+.msg-p{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}.msg-p .grow{flex:1 1 160px;min-width:0}
+.msg-p select{width:auto;min-height:0;padding:4px 30px 4px 10px;font-size:13px}.msg-p .msg-v{min-width:110px;text-align:right;font-size:13px}
+.msg-prev{white-space:pre-wrap;word-break:break-word;background:var(--tint);border-radius:12px;padding:12px 14px;font:14px/1.5 inherit;font-family:inherit;margin:0;max-height:300px;overflow:auto}
 .pv .pv-l{display:block;white-space:nowrap}.pv .pv-l small{opacity:.65;margin-right:4px}
 .aviso-falta{background:var(--warn);border-left-color:var(--up)}
 .sin-cambio>summary{cursor:pointer;padding:6px 0}
@@ -351,7 +356,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
   </form>
 </div>
 <div class="modal" id="modal" hidden><div class="card" role="dialog" aria-modal="true" id="modalBody"></div></div>
-<div class="selbar" id="selBar" hidden><b id="selN"></b><button class="cel" id="bSelAccion"></button><button id="bSelDesc">Descontinuar</button><button id="bSelBorrar" class="borrar">Borrar</button><button id="bSelNo">Cancelar</button></div>
+<div class="selbar" id="selBar" hidden><b id="selN"></b><button class="cel" id="bSelAccion"></button><button id="bSelDesc">Descontinuar</button><button id="bSelBorrar" class="borrar">Borrar</button><button id="bSelMsg" class="pri">✉ Armar mensaje</button><button id="bSelNo">Cancelar</button></div>
 <div id="toast" hidden role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -461,7 +466,7 @@ function fotoDe(p){const f=S.fotos&&S.fotos[p.codigo];
     return `<button type="button" class="nofoto" data-subir-foto="${esc(p.codigo)}" title="Subir foto (se publica en la web)">+</button>`}
   const img=`<img src="${esc(f.foto)}" alt="" loading="lazy" width="44" height="44">`;
   return f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener" title="Ver en la web" onclick="event.stopPropagation()">${img}</a>`:img}
-async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;S.marcas=j.marcas||{};S.listaMarcas=j.listaMarcas||[];S.noWeb=new Set(j.noWeb||[]);S.fotosOk=true;mandarPrecios();if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
+async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;S.marcas=j.marcas||{};S.listaMarcas=j.listaMarcas||[];S.noWeb=new Set(j.noWeb||[]);S.links=j.links||{};S.fotosOk=true;mandarPrecios();if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
 // Marca del producto: viene de la web (se carga en el panel, junto con el logo de la marca)
 function marcaDe(p){return (S.marcas&&S.marcas[p.codigo])||''}
 // Achica la foto en el navegador (WebP grande y chica) antes de subirla
@@ -544,6 +549,54 @@ $('#bSelBorrar').addEventListener('click',async e=>{const b=e.currentTarget,set=
     await borrarEnWeb(skus);set.clear();toast(`${ids.length} producto${ids.length===1?' borrado':'s borrados'} de la lista y de la web`,4500)}
   catch(er){toast('Se cortó a mitad de camino: '+(er.message||er.code)+'. Probá de nuevo.')}
   finally{b.disabled=false;b.textContent='Borrar';barraSel();render()}});
+/* ---------- mensaje con precios para copiar y pegar (mail / WhatsApp) ---------- */
+const MSG_ACR=new Set(['PU','PVC','EVA','ABS','HPPE','LED','UV','PP','PE','CE','SPC','II','III','IV','XL','XXL','EPP','TPU','TPR','IRAM','ANSI','EN','NBR','HD','HV','CUT','SBR','PPE','USA','SMS','PET','ESD','CO2','NRR','MSA','3M','TYVEK','SG','AF']);
+const MSG_CHICAS=new Set(['de','del','con','para','y','a','en','el','la','las','los','x','sin','por','o','e','al']);
+function nombreLindo(t){const s=String(t??'');if(/[a-záéíóúñ]{2,}/.test(s))return s;
+  return s.split(/(\s+|-|\/)/).map((w,i)=>{if(!/[A-ZÁÉÍÓÚÑ]/.test(w))return w;if(/\d/.test(w)||MSG_ACR.has(w.replace(/[^A-Z0-9]/g,'')))return w;
+    const l=w.toLowerCase();if(i>0&&MSG_CHICAS.has(l))return l;return l.charAt(0).toUpperCase()+l.slice(1)}).join('')}
+const MSG_DEF={tipo:'regular',moneda:'ARS',iva:'mas',link:false,saludo:'Hola, te dejo acá los valores:',despedida:'Cualquier consulta, quedo a disposición.\nSaludos,\nCASI'};
+function msgPrefs(){try{return {...MSG_DEF,...JSON.parse(localStorage.getItem('casi-mensaje')||'{}')}}catch{return {...MSG_DEF}}}
+function msgGuardar(o){try{localStorage.setItem('casi-mensaje',JSON.stringify(o))}catch{}}
+function abrirMensaje(){
+  const set=S.vista==='sinstock'?S.selSin:S.sel;
+  const prods=S.productos.filter(p=>set.has(p.id)).sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}));
+  if(!prods.length)return;
+  const o=msgPrefs(),porProd={};
+  const valor=(p,tipo,mon,iva)=>{let v=tipo==='especial'?(mon==='USD'?precioEspUSD(p):precioEspDe(p)):(mon==='USD'?precioUSD(p):precioDe(p));
+    if(v==null)return null;if(iva==='incluido')v=mon==='USD'?r2(v*(1+(+S.cfg.iva||0)/100)):conIva(v);return v};
+  const fmtV=(v,mon)=>mon==='USD'?usd(v):money(v);
+  const opt=(id,val,txt,cur)=>`<label class="check" style="margin:0"><input type="radio" name="${id}" value="${val}"${cur===val?' checked':''}> ${txt}</label>`;
+  modal(`<h3 style="margin-bottom:4px">Armar mensaje con precios</h3><p class="muted small" style="margin:0 0 14px">${prods.length} producto${prods.length===1?'':'s'} seleccionado${prods.length===1?'':'s'}</p>
+   <form id="fMsg" autocomplete="off">
+   <div class="g2"><div class="field"><label>Precio para todos</label><div class="row" style="gap:16px">${opt('mTipo','regular','Regular',o.tipo)}${opt('mTipo','especial','Especial',o.tipo)}</div></div>
+   <div class="field"><label>Moneda</label><div class="row" style="gap:16px">${opt('mMon','ARS','Pesos',o.moneda)}${opt('mMon','USD','Dólares',o.moneda)}</div></div></div>
+   <div class="g2"><div class="field"><label>IVA</label><div class="row" style="gap:16px">${opt('mIva','mas','+ IVA',o.iva)}${opt('mIva','incluido','IVA incluido',o.iva)}</div></div>
+   <div class="field"><label>&nbsp;</label><label class="check" style="margin:0"><input type="checkbox" id="mLink"${o.link?' checked':''}> Agregar link de la ficha técnica</label></div></div>
+   <div class="field"><label for="mSal">Texto de arriba</label><textarea id="mSal" rows="2">${esc(o.saludo)}</textarea></div>
+   <div class="field"><label>Productos <span class="muted small">(cambiá el precio de uno en particular si hace falta)</span></label>
+   <div class="msg-prods">${prods.map(p=>`<div class="msg-p"><span class="code">${esc(p.codigo)}</span><span class="grow">${esc(nombreLindo(p.descripcion))}</span>
+     <select data-pp="${esc(p.id)}" aria-label="Precio de ${esc(p.codigo)}"><option value="">Como todos</option><option value="regular">Regular</option><option value="especial">Especial</option></select><b class="msg-v" data-pv="${esc(p.id)}"></b></div>`).join('')}</div></div>
+   <div class="field"><label for="mDes">Texto de abajo</label><textarea id="mDes" rows="3">${esc(o.despedida)}</textarea></div>
+   <div class="field"><label>Así queda</label><pre id="mPrev" class="msg-prev"></pre></div>
+   <div class="row"><button class="pri" type="submit" id="mCopiar">Copiar mensaje</button><button type="button" id="mCerrar">Cerrar</button></div></form>`);
+  const leer=()=>({tipo:$('#fMsg').querySelector('[name=mTipo]:checked').value,moneda:$('#fMsg').querySelector('[name=mMon]:checked').value,iva:$('#fMsg').querySelector('[name=mIva]:checked').value,
+    link:$('#mLink').checked,saludo:$('#mSal').value,despedida:$('#mDes').value});
+  const armar=()=>{const c=leer();const lineas=[];
+    for(const p of prods){const t=porProd[p.id]||c.tipo,v=valor(p,t,c.moneda,c.iva);
+      const precio=v==null?'a consultar':`${fmtV(v,c.moneda)}${c.iva==='mas'?' + IVA':' IVA incluido'}`;
+      $(`[data-pv="${CSS.escape(p.id)}"]`).textContent=v==null?'a consultar':fmtV(v,c.moneda)+(porProd[p.id]?' ('+t+')':'');
+      let l=`${p.codigo} · ${nombreLindo(p.descripcion)} — ${precio}${p.sinStock?' (sin stock)':''}`;
+      if(c.link){const k=S.links&&S.links[p.codigo];const u=k&&(k.ficha||k.pagina);if(u)l+=`\n   ${k.ficha?'Ficha técnica':'Ver producto'}: ${u}`}
+      lineas.push(l)}
+    return [c.saludo.trim(),'',lineas.join(c.link?'\n\n':'\n'),'',c.despedida.trim()].filter((x,i,a)=>!(x===''&&a[i-1]==='')).join('\n').trim()};
+  const pintar=()=>{$('#mPrev').textContent=armar();msgGuardar(leer())};
+  pintar();$('#fMsg').addEventListener('input',pintar);$('#fMsg').addEventListener('change',e=>{if(e.target.dataset.pp){if(e.target.value)porProd[e.target.dataset.pp]=e.target.value;else delete porProd[e.target.dataset.pp]}pintar()});
+  $('#mCerrar').onclick=cerrarModal;
+  $('#fMsg').onsubmit=async e=>{e.preventDefault();const t=armar();
+    try{await navigator.clipboard.writeText(t);toast('Mensaje copiado: pegalo en el mail o en WhatsApp')}
+    catch{const r=document.createRange();r.selectNodeContents($('#mPrev'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);toast('Seleccioné el mensaje: copialo con Ctrl+C')}}}
+$('#bSelMsg').addEventListener('click',abrirMensaje);
 $('#bSelNo').addEventListener('click',()=>{(S.vista==='sinstock'?S.selSin:S.sel).clear();barraSel();render()});
 // Descontinuar: el producto sale de la lista, de los PDF y de la web (queda oculto, no se borra). Se reactiva con un toque.
 async function descontinuar(ids,si,boton){if(!ids.length)return;const txt=boton&&boton.textContent;if(boton)boton.disabled=true;
