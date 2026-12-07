@@ -233,7 +233,6 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
     <div class="search grow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input id="q" type="search" placeholder="Buscar por SKU, descripción o línea" aria-label="Buscar"></div>
     <select id="fCat" aria-label="Categoría" style="width:auto;min-width:200px"></select>
-    <select id="redondeo" aria-label="Redondeo del precio" style="width:auto"><option value="0">Sin redondeo</option><option value="1">Redondear a $1</option><option value="10">Redondear a $10</option><option value="100">Redondear a $100</option></select>
     <button class="pri" id="bNuevo">+ Producto</button>
     <button id="bImport">Importar Excel</button>
     <button id="bCatalogo" data-catalogo title="Catálogo con los productos publicados en la web, siempre actualizado">Catálogo PDF</button>
@@ -501,7 +500,6 @@ function elegirFoto(sku){const inp=document.createElement('input');inp.type='fil
 function renderLista(){
   const cs=$('#fCat').value;
   $('#fCat').innerHTML=opciones(unicos('categoria'),cs,'Todas las categorías');
-  $('#redondeo').value=String(S.cfg.redondeo||0);
   // Aviso: más de 10 productos sin foto en la web (los "No va en la web" no cuentan)
   const nSin=S.fotosOk?S.productos.filter(p=>activo(p)&&sinFoto(p)).length:0;
   $('#avisoFotos').innerHTML=nSin>10||S.soloSinFoto?`<div class="aviso-fotos"><b>📷 Hay ${nSin} productos sin foto.</b> <span>Tocá el <b>+</b> de la columna Foto para subirla: el producto se publica solo en la web. Si se acumulan, después cuesta más ponerse al día.</span><button type="button" id="bSoloSinFoto">${S.soloSinFoto?'Ver todos':'Ver sólo los sin foto'}</button></div>`:'';
@@ -658,7 +656,6 @@ function similitud(a,b){const A=tokens(a),B=tokens(b);if(!A.size||!B.size)return
 function parecidos(desc,excluir){return S.productos.filter(p=>p.id!==excluir).map(p=>({p,s:similitud(desc,p.descripcion)})).filter(x=>x.s>=0.6).sort((a,b)=>b.s-a.s).slice(0,5)}
 $('#tbLista').addEventListener('keydown',e=>{const tr=e.target.closest('tr[data-id]');if(tr&&e.key==='Enter')editarProducto(tr.dataset.id)});
 $('#bNuevo').addEventListener('click',()=>editarProducto(null));
-$('#redondeo').addEventListener('change',()=>{guardarCfg({redondeo:+$('#redondeo').value});renderLista()});
 
 // Menú de marcas: las cargadas en el panel de la web. "Agregar marca nueva" abre el panel de la web para cargarla (con su logo).
 function opcionesMarca(actual){const ms=[...(S.listaMarcas||[])];if(actual&&!ms.some(m=>m.toLowerCase()===String(actual).toLowerCase()))ms.unshift(actual);
