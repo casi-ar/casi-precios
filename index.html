@@ -224,6 +224,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
     <button id="bCatalogo" data-catalogo title="Catálogo con los productos publicados en la web, siempre actualizado">Catálogo PDF</button>
     <input type="file" id="fileImport" accept=".xlsx,.xls,.csv,.ods" hidden>
   </div>
+  <div id="qNota" class="muted small" style="margin:-8px 0 10px"></div>
   <div id="avisoFotos"></div>
   <div class="card tcard">
     <div class="scroll"><table class="stack"><thead>
@@ -346,6 +347,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script src="acentos.js"></script>
+<script src="flex.js"></script>
 <script>/* Catálogo PDF: el generador y los datos vienen de la web de CASI */
 if(window.CASI_CONFIG&&CASI_CONFIG.webUrl){const s=document.createElement('script');s.src=CASI_CONFIG.webUrl.replace(/\/$/,'')+'/js/catalogo.js?v=4';s.defer=true;document.head.appendChild(s)}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -431,8 +433,14 @@ $('#dolar').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
 /* ---------- lista ---------- */
 // Activo = ni sin stock ni descontinuado (descontinuado = ya no se vende: sale de todos lados, se reactiva con un toque)
 const activo=p=>!p.sinStock&&!p.descontinuado;
-function filtrados(){const q=$('#q').value.trim().toLowerCase(),c=$('#fCat').value;
-  return S.productos.filter(p=>activo(p)&&(!c||p.categoria===c)&&(!S.soloSinFoto||sinFoto(p))&&(!q||[p.codigo,p.descripcion,p.categoria,p.linea].some(x=>String(x??'').toLowerCase().includes(q))))
+// Buscador flexible (flex.js): entiende errores de tipeo ("gunte" → guante). Si corrige algo, lo avisa debajo del buscador.
+const textoBusq=p=>[p.codigo,p.descripcion,p.categoria,p.linea].join(' ');
+let _fx={ref:null,n:0,t:0,idx:null};
+function busqueda(q,elNota){const nota=$(elNota);if(!q){if(nota)nota.textContent='';return null}
+  const L=S.productos;if(_fx.ref!==L||_fx.n!==L.length||Date.now()-_fx.t>30000)_fx={ref:L,n:L.length,t:Date.now(),idx:Flex.indice(L.map(textoBusq))};
+  const r=Flex.interpretar(q,_fx.idx);if(nota)nota.textContent=r.corregido?`Buscando “${r.grupos.map(g=>g.join(' o ')).join(' + ')}”`:'';return r.grupos}
+function filtrados(){const g=busqueda($('#q').value.trim(),'#qNota'),c=$('#fCat').value;
+  return S.productos.filter(p=>activo(p)&&(!c||p.categoria===c)&&(!S.soloSinFoto||sinFoto(p))&&(!g||Flex.coincide(textoBusq(p),g)))
    .sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}))}
 // Fotos: vienen de la web de CASI para los productos vinculados por SKU. También se suben desde acá.
 // Dirección de la web (se lee de config.js en el momento: CFG se define más abajo en este archivo)
@@ -544,8 +552,8 @@ function mandarDescontinuados(){clearTimeout(descTimer);descTimer=setTimeout(asy
   if(r.ok){S.descEnviado=firma;cargarFotos()}}catch(e){console.warn('Descontinuados a la web:',e)}},1500)}
 
 /* ---------- descontinuados ---------- */
-function renderDesc(){const q=$('#qDesc').value.trim().toLowerCase();
-  const f=S.productos.filter(p=>p.descontinuado&&(!q||[p.codigo,p.descripcion,p.categoria,p.linea].some(x=>String(x??'').toLowerCase().includes(q)))).sort((a,b)=>String(b.descontinuadoDesde||'').localeCompare(String(a.descontinuadoDesde||''))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}));
+function renderDesc(){const g=busqueda($('#qDesc').value.trim());
+  const f=S.productos.filter(p=>p.descontinuado&&(!g||Flex.coincide(textoBusq(p),g))).sort((a,b)=>String(b.descontinuadoDesde||'').localeCompare(String(a.descontinuadoDesde||''))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}));
   $('#tbDesc').innerHTML=f.length?f.map(p=>`<tr class="click" data-id="${esc(p.id)}" tabindex="0"><td><span class="code">${esc(p.codigo)}</span></td>
     <td class="desc"><b>${esc(p.descripcion)}</b><small>${[p.categoria,p.linea].filter(Boolean).map(esc).join(' · ')}</small></td><td class="n" data-lab="Precio regular">${money(precioDe(p))}</td><td class="small muted" data-lab="Descontinuado el">${fecha(p.descontinuadoDesde)}</td>
     <td><button type="button" class="cel" data-reactivar="${esc(p.id)}">Reactivar</button></td></tr>`).join('')
@@ -556,7 +564,7 @@ $('#tbDesc').addEventListener('click',e=>{const b=e.target.closest('[data-reacti
   const tr=e.target.closest('tr[data-id]');if(tr)editarProducto(tr.dataset.id)});
 
 /* ---------- sin stock ---------- */
-function filtradosSin(){const q=$('#qSin').value.trim().toLowerCase();return S.productos.filter(p=>p.sinStock&&!p.descontinuado&&(!q||[p.codigo,p.descripcion,p.categoria,p.linea].some(x=>String(x??'').toLowerCase().includes(q)))).sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}))}
+function filtradosSin(){const g=busqueda($('#qSin').value.trim());return S.productos.filter(p=>p.sinStock&&!p.descontinuado&&(!g||Flex.coincide(textoBusq(p),g))).sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}))}
 function renderSinStock(){const f=filtradosSin();
   $('#tbSin').innerHTML=f.length?f.map(p=>`<tr class="click${S.selSin.has(p.id)?' sel':''}" data-id="${esc(p.id)}" tabindex="0"><td class="chk" data-lab="Elegir"><input type="checkbox" aria-label="Elegir ${esc(p.codigo)}"${S.selSin.has(p.id)?' checked':''}></td><td><span class="code">${esc(p.codigo)}</span></td>
     <td class="desc"><b>${esc(p.descripcion)}</b><small>${[p.categoria,p.linea].filter(Boolean).map(esc).join(' · ')}</small></td><td class="n">${money(precioDe(p))}</td><td class="n">${money(precioEspDe(p))}</td><td class="small muted">${fecha(p.sinStockDesde)}</td></tr>`).join('')
