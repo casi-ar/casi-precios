@@ -454,9 +454,11 @@ let _fx={ref:null,n:0,t:0,idx:null};
 function busqueda(q,elNota){const nota=$(elNota);if(!q){if(nota)nota.textContent='';return null}
   const L=S.productos;if(_fx.ref!==L||_fx.n!==L.length||Date.now()-_fx.t>30000)_fx={ref:L,n:L.length,t:Date.now(),idx:Flex.indice(L.map(textoBusq))};
   const r=Flex.interpretar(q,_fx.idx);if(nota)nota.textContent=r.corregido?`Buscando “${r.grupos.map(g=>g.filter(f=>!g.includes(f+'s')&&!g.includes(f+'es')).join(' o ')).join(' + ')}”`:'';return r.grupos}
+// La lista siempre ordenada por SKU (GUA-001, GUA-002…): un producto nuevo aparece con los de su tipo
+const porSku=(a,b)=>String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true});
 function filtrados(){const g=busqueda($('#q').value.trim(),'#qNota'),c=$('#fCat').value;
   return S.productos.filter(p=>activo(p)&&(!c||p.categoria===c)&&(!S.soloSinFoto||sinFoto(p))&&(!g||Flex.coincide(textoBusq(p),g)))
-   .sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}))}
+   .sort((a,b)=>porSku(a,b))}
 // Fotos: vienen de la web de CASI para los productos vinculados por SKU. También se suben desde acá.
 // Dirección de la web (se lee de config.js en el momento: CFG se define más abajo en este archivo)
 const webBase=()=>((window.CASI_CONFIG&&window.CASI_CONFIG.webUrl)||'').replace(/\/$/,'');
@@ -560,7 +562,7 @@ function msgPrefs(){try{return {...MSG_DEF,...JSON.parse(localStorage.getItem('c
 function msgGuardar(o){try{localStorage.setItem('casi-mensaje',JSON.stringify(o))}catch{}}
 function abrirMensaje(){
   const set=S.vista==='sinstock'?S.selSin:S.sel;
-  const prods=S.productos.filter(p=>set.has(p.id)).sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}));
+  const prods=S.productos.filter(p=>set.has(p.id)).sort((a,b)=>porSku(a,b));
   if(!prods.length)return;
   const o=msgPrefs(),porProd={};
   const valor=(p,tipo,mon,iva)=>{let v=tipo==='especial'?(mon==='USD'?precioEspUSD(p):precioEspDe(p)):(mon==='USD'?precioUSD(p):precioDe(p));
@@ -627,7 +629,7 @@ $('#tbDesc').addEventListener('click',e=>{const b=e.target.closest('[data-reacti
   const tr=e.target.closest('tr[data-id]');if(tr)editarProducto(tr.dataset.id)});
 
 /* ---------- sin stock ---------- */
-function filtradosSin(){const g=busqueda($('#qSin').value.trim());return S.productos.filter(p=>p.sinStock&&!p.descontinuado&&(!g||Flex.coincide(textoBusq(p),g))).sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true}))}
+function filtradosSin(){const g=busqueda($('#qSin').value.trim());return S.productos.filter(p=>p.sinStock&&!p.descontinuado&&(!g||Flex.coincide(textoBusq(p),g))).sort((a,b)=>porSku(a,b))}
 function renderSinStock(){const f=filtradosSin();
   $('#tbSin').innerHTML=f.length?f.map(p=>`<tr class="click${S.selSin.has(p.id)?' sel':''}" data-id="${esc(p.id)}" tabindex="0"><td class="chk" data-lab="Elegir"><input type="checkbox" aria-label="Elegir ${esc(p.codigo)}"${S.selSin.has(p.id)?' checked':''}></td><td><span class="code">${esc(p.codigo)}</span></td>
     <td class="desc"><b>${esc(p.descripcion)}</b><small>${[p.categoria,p.linea].filter(Boolean).map(esc).join(' · ')}</small></td><td class="n">${money(precioDe(p))}</td><td class="n">${money(precioEspDe(p))}</td><td class="small muted">${fecha(p.sinStockDesde)}</td></tr>`).join('')
@@ -820,7 +822,7 @@ function buscadorReglas(){
     const g=Flex.interpretar(q,idx).grupos,nq=Flex.norm(q);
     items=L.filter(p=>Flex.coincide(texto(p),g))
       .map(p=>({p,s:Flex.norm(p.codigo).startsWith(nq)?0:Flex.norm(p.descripcion).startsWith(nq)?1:2}))
-      .sort((a,b)=>a.s-b.s||((a.p.orden??1e9)-(b.p.orden??1e9))).slice(0,8).map(x=>x.p);
+      .sort((a,b)=>a.s-b.s||porSku(a.p,b.p)).slice(0,8).map(x=>x.p);
     tramo={desde,fin};sel=0;pintar()}
   function pintar(){
     if(!items.length){box.innerHTML='<div class="reg-vacio">No encontré productos con eso</div>';box.hidden=false;return}
