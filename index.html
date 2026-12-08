@@ -211,7 +211,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
       <div class="in"><span>$</span><input id="dolar" inputmode="decimal" autocomplete="off" aria-describedby="dolarAyuda"></div>
       <small id="dolarAyuda">Todas las cuentas a pesos usan este valor</small>
     </div>
-    <div class="usuario" id="usuario" hidden style="grid-column:1/-1;justify-content:flex-end"><a href="/admin" id="bPanel" hidden style="margin-right:auto;font-weight:600;text-decoration:none;color:inherit">← Panel general</a><span id="usuMail"></span><button type="button" id="bSalir">Salir</button></div>
+    <div class="usuario" id="usuario" hidden style="grid-column:1/-1;justify-content:flex-end"><a href="/admin" id="bPanel" hidden style="margin-right:auto;font-weight:600;text-decoration:none;color:inherit">← Panel general</a><span id="usuMail"></span><button type="button" id="bActualizar" title="Cargar la última versión de la lista"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>Actualizar</button><button type="button" id="bSalir">Salir</button></div>
   </div>
   <div class="wrap status" id="status">Cargando lista…</div>
 </header>
@@ -1224,6 +1224,30 @@ $('#fLogin').onsubmit=async e=>{e.preventDefault();const b=$('#lgBoton');b.disab
     else{const {error}=await sb.auth.updateUser({password:$('#lgPass').value});if(error)throw error;history.replaceState(null,'',location.pathname);$('#login').hidden=true;toast('Contraseña guardada');iniciar()}}
   catch(er){$('#lgError').textContent=er.message||'No se pudo';$('#lgError').hidden=false}finally{b.disabled=false}};
 $('#bSalir').onclick=async()=>{await sb.auth.signOut();location.reload()};
+/* Botón "Actualizar": carga la última versión publicada de la lista (sin usar la copia guardada del navegador).
+   Antes avisa si hay algo sin guardar: un producto o precio que estás editando, reglas de un documento, o texto pegado sin procesar. */
+const sinGuardar=new Set();
+document.addEventListener('input',e=>{const t=e.target;if(t.closest('#modalBody'))sinGuardar.add('modal');else if(t.closest('#formFuente'))sinGuardar.add('fuente')},true);
+new MutationObserver(()=>sinGuardar.delete('modal')).observe($('#modalBody'),{childList:true});
+new MutationObserver(()=>sinGuardar.delete('fuente')).observe($('#formFuente'),{childList:true});
+$('#formFuente').addEventListener('submit',()=>sinGuardar.delete('fuente'),true);
+function pendientesSinGuardar(){const p=[];
+  if(sinGuardar.has('modal')&&!$('#modal').hidden){const t=$('#modalBody h2');p.push(t?`“${t.textContent.trim()}”`:'la ventana abierta')}
+  if(sinGuardar.has('fuente'))p.push('el documento y sus reglas');
+  if($('#txtDoc')&&$('#txtDoc').value.trim())p.push('el texto pegado para actualizar precios (todavía no lo procesaste)');
+  return p}
+$('#bActualizar').onclick=async ev=>{const b=ev.currentTarget;const p=pendientesSinGuardar();
+  if(p.length&&!confirm(`Tenés cambios sin guardar en: ${p.join(', ')}.
+
+Guardalos primero: si actualizás ahora, se pierden.
+
+¿Actualizar igual?`))return;
+  b.disabled=true;b.textContent='Actualizando…';
+  await new Promise(r=>setTimeout(r,500)); // por si se estaba guardando algo (por ejemplo el dólar)
+  try{const propios=[location.href.split('#')[0],...[...document.scripts].map(x=>x.src),...[...document.querySelectorAll('link[rel=stylesheet]')].map(l=>l.href)]
+    .filter(u=>u&&new URL(u,location.href).origin===location.origin);
+    await Promise.all(propios.map(u=>fetch(u,{cache:'reload'}).catch(()=>{})))}catch(e){}
+  location.reload()};
 
 /* ---------- arranque ---------- */
 ir();
