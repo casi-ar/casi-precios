@@ -469,7 +469,7 @@ function fotoDe(p){const f=S.fotos&&S.fotos[p.codigo];
     return `<button type="button" class="nofoto" data-subir-foto="${esc(p.codigo)}" title="Subir foto (se publica en la web)">+</button>`}
   const img=`<img src="${esc(f.foto)}" alt="" loading="lazy" width="44" height="44">`;
   return f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener" title="Ver en la web" onclick="event.stopPropagation()">${img}</a>`:img}
-async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;for(const [k,v] of Object.entries(S.fotosNuevas||{}))if(!S.fotos[k])S.fotos[k]=v;S.marcas=j.marcas||{};S.listaMarcas=j.listaMarcas||[];S.noWeb=new Set(j.noWeb||[]);S.links=j.links||{};S.fotosOk=true;mandarPrecios();if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
+async function cargarFotos(){const WEB=webBase();if(!WEB)return;try{const r=await fetch(WEB+'/api/fotos-lista',{cache:'no-store'});if(r.ok){const j=await r.json();S.fotos=j.fotos||j;for(const [k,v] of Object.entries(S.fotosNuevas||{}))if(!S.fotos[k])S.fotos[k]=v;S.marcas=j.marcas||{};S.listaMarcas=j.listaMarcas||[];S.noWeb=new Set(j.noWeb||[]);S.links=j.links||{};S.webCats=j.categorias||[];S.fotosOk=true;mandarPrecios();if(S.ok)renderLista()}}catch(e){console.warn('Fotos de la web:',e)}}
 // Marca del producto: viene de la web (se carga en el panel, junto con el logo de la marca)
 function marcaDe(p){return (S.marcas&&S.marcas[p.codigo])||''}
 /*
@@ -684,6 +684,9 @@ $('#tbSin').addEventListener('keydown',e=>{const tr=e.target.closest('tr[data-id
 
 /* ---------- SKU automático y productos parecidos ---------- */
 const sinAcento=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+// Categorías para el menú: las que ya usa la lista + todas las subcategorías de la web (con su sección al lado)
+function opcionesCategoria(){const ya=new Set(unicos('categoria').map(v=>v.toLowerCase()));const web=S.webCats||[];const sec=new Map(web.map(c=>[c.nombre.toLowerCase(),c.seccion]));
+  return [...unicos('categoria'),...web.map(c=>c.nombre).filter(n=>!ya.has(n.toLowerCase()))].map(v=>`<option value="${esc(v)}"${sec.has(v.toLowerCase())?` label="${esc(sec.get(v.toLowerCase()))}"`:''}>`).join('')}
 function nextSku(cat){const ps=S.productos.filter(p=>cat&&p.categoria===cat);const cuenta={};let max=0;
   ps.forEach(p=>{const m=/^([A-Z]{2,4})-(\d+)$/.exec(p.codigo||'');if(m){cuenta[m[1]]=(cuenta[m[1]]||0)+1}});
   let pre=Object.entries(cuenta).sort((a,b)=>b[1]-a[1])[0]?.[0];
@@ -714,7 +717,7 @@ function editarProducto(id,borrador){
    <div class="field"><label for="pDesc">Descripción</label><input id="pDesc" required value="${esc(p.descripcion)}"></div>
    <div class="field foto-field"><label for="pFoto">Foto para la web <span class="muted small">(al subirla, el producto se publica solo)</span></label>
     <div class="row">${S.fotos&&S.fotos[p.codigo]?`<img src="${esc(S.fotos[p.codigo].foto)}" alt="" width="56" height="56">`:''}<input type="file" id="pFoto" accept="image/*"></div></div>
-   <div class="field"><label for="pCat">Categoría</label><input id="pCat" list="dl-cat" value="${esc(p.categoria)}"><datalist id="dl-cat">${unicos('categoria').map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
+   <div class="field"><label for="pCat">Categoría</label><input id="pCat" list="dl-cat" value="${esc(p.categoria)}"><datalist id="dl-cat">${opcionesCategoria()}</datalist></div>
    <div class="g2"><div class="field"><label for="pMon">El costo está en</label><select id="pMon"><option value="ARS">Pesos</option><option value="USD"${p.moneda==='USD'?' selected':''}>Dólares</option></select></div>
    <div class="field"><label for="pCosto">Costo</label><input id="pCosto" inputmode="decimal" value="${vacio(p.costo)?'':esc(fmt(p.costo))}"></div>
    <div class="field"><label for="pMarg">Margen regular %</label><input id="pMarg" inputmode="decimal" value="${vacio(p.margen)?'':esc(p.margen)}"></div>
