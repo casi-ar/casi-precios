@@ -231,8 +231,9 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 <section id="v-lista">
   <div class="row" style="margin-bottom:16px">
     <div class="search grow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="q" type="search" placeholder="Buscar por SKU, descripción o línea" aria-label="Buscar"></div>
+      <input id="q" type="search" placeholder="Buscar por SKU, descripción, marca o línea" aria-label="Buscar"></div>
     <select id="fCat" aria-label="Categoría" style="width:auto;min-width:200px"></select>
+    <select id="fMarca" aria-label="Marca" style="width:auto;min-width:170px"></select>
     <button class="pri" id="bNuevo">+ Producto</button>
     <button id="bImport">Importar Excel</button>
     <button id="bCatalogo" data-catalogo title="Catálogo con los productos publicados en la web, siempre actualizado">Catálogo PDF</button>
@@ -451,17 +452,17 @@ $('#dolar').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
 // Activo = ni sin stock ni descontinuado (descontinuado = ya no se vende: sale de todos lados, se reactiva con un toque)
 const activo=p=>!p.sinStock&&!p.descontinuado;
 // Buscador flexible (flex.js): entiende errores de tipeo ("gunte" → guante). Si corrige algo, lo avisa debajo del buscador.
-const textoBusq=p=>[p.codigo,p.descripcion,p.categoria,p.linea].join(' ');
-let _fx={ref:null,n:0,t:0,idx:null};
+const textoBusq=p=>[p.codigo,p.descripcion,marcaDe(p),p.categoria,p.linea].join(' ');
+let _fx={ref:null,n:0,t:0,idx:null,m:null};
 function busqueda(q,elNota){const nota=$(elNota);if(!q){if(nota)nota.textContent='';return null}
-  const L=S.productos;if(_fx.ref!==L||_fx.n!==L.length||Date.now()-_fx.t>30000)_fx={ref:L,n:L.length,t:Date.now(),idx:Flex.indice(L.map(textoBusq))};
+  const L=S.productos;if(_fx.ref!==L||_fx.n!==L.length||_fx.m!==S.marcas||Date.now()-_fx.t>30000)_fx={ref:L,n:L.length,m:S.marcas,t:Date.now(),idx:Flex.indice(L.map(textoBusq))};
   const r=Flex.interpretar(q,_fx.idx);if(nota)nota.textContent=r.corregido?`Buscando “${r.grupos.map(g=>g.filter(f=>!g.includes(f+'s')&&!g.includes(f+'es')).join(' o ')).join(' + ')}”`:'';return r.grupos}
 // La lista siempre ordenada por SKU (GUA-001, GUA-002…): un producto nuevo aparece con los de su tipo
 // (los guantes primero, por gusto del dueño; el resto por SKU)
 const guante=p=>/^GUA-/i.test(String(p.codigo))?0:1;
 const porSku=(a,b)=>guante(a)-guante(b)||String(a.codigo).localeCompare(String(b.codigo),'es',{numeric:true});
-function filtrados(){const g=busqueda($('#q').value.trim(),'#qNota'),c=$('#fCat').value;
-  return S.productos.filter(p=>activo(p)&&(!c||p.categoria===c)&&(!S.soloSinFoto||sinFoto(p))&&(!g||Flex.coincide(textoBusq(p),g)))
+function filtrados(){const g=busqueda($('#q').value.trim(),'#qNota'),c=$('#fCat').value,m=$('#fMarca').value;
+  return S.productos.filter(p=>activo(p)&&(!c||p.categoria===c)&&(!m||(m==='__sin'?!marcaDe(p):marcaDe(p)===m))&&(!S.soloSinFoto||sinFoto(p))&&(!g||Flex.coincide(textoBusq(p),g)))
    .sort((a,b)=>porSku(a,b))}
 // Fotos: vienen de la web de CASI para los productos vinculados por SKU. También se suben desde acá.
 // Dirección de la web (se lee de config.js en el momento: CFG se define más abajo en este archivo)
@@ -544,6 +545,11 @@ function elegirFoto(sku){const inp=document.createElement('input');inp.type='fil
 function renderLista(){
   const cs=$('#fCat').value;
   $('#fCat').innerHTML=opciones(unicos('categoria'),cs,'Todas las categorías');
+  // Filtro por marca: las marcas con productos activos (la marca viene de la web), más "Sin marca"
+  const ms=$('#fMarca').value,cMarca={};let nSinMarca=0;for(const p of S.productos)if(activo(p)){const m=marcaDe(p);if(m)cMarca[m]=(cMarca[m]||0)+1;else nSinMarca++}
+  const lm=Object.keys(cMarca).sort((a,b)=>a.localeCompare(b,'es'));
+  $('#fMarca').innerHTML=`<option value="">Todas las marcas</option>${lm.map(m=>`<option value="${esc(m)}"${m===ms?' selected':''}>${esc(m)} (${cMarca[m]})</option>`).join('')}${nSinMarca&&S.fotosOk?`<option value="__sin"${ms==='__sin'?' selected':''}>Sin marca (${nSinMarca})</option>`:''}`;
+  if(ms&&$('#fMarca').value!==ms){const o=document.createElement('option');o.value=ms;o.textContent=ms==='__sin'?'Sin marca':ms;o.selected=true;$('#fMarca').appendChild(o)}
   // Aviso: más de 10 productos sin foto en la web (los "No va en la web" no cuentan)
   const nSin=S.fotosOk?S.productos.filter(p=>activo(p)&&sinFoto(p)).length:0;
   $('#avisoFotos').innerHTML=nSin>10||S.soloSinFoto?`<div class="aviso-fotos"><b>📷 Hay ${nSin} productos sin foto.</b> <span>Tocá el <b>+</b> de la columna Foto para subirla: el producto se publica solo en la web. Si se acumulan, después cuesta más ponerse al día.</span><button type="button" id="bSoloSinFoto">${S.soloSinFoto?'Ver todos':'Ver sólo los sin foto'}</button></div>`:'';
@@ -561,7 +567,7 @@ function renderLista(){
   $('#masLista').innerHTML=f.length>S.limite?`<div style="text-align:center;padding:14px"><button id="bMas">Mostrar más (${f.length-S.limite} restantes)</button></div>`:'';
   const act=S.productos.filter(activo);const ct=$('#chkTodos');ct.checked=f.length>0&&f.every(p=>S.sel.has(p.id));ct.indeterminate=!ct.checked&&f.some(p=>S.sel.has(p.id));
   $('#pieLista').textContent=`${f.length} de ${act.length} productos activos · el costo cargado va en negro, el convertido en gris · margen regular / especial · ${act.filter(p=>precioDe(p)==null).length} sin precio cargado`}
-['#q','#fCat'].forEach(s=>$(s).addEventListener('input',()=>{S.limite=150;renderLista()}));
+['#q','#fCat','#fMarca'].forEach(s=>$(s).addEventListener('input',()=>{S.limite=150;renderLista()}));
 $('#masLista').addEventListener('click',e=>{if(e.target.id==='bMas'){S.limite+=300;renderLista()}});
 // El "+" de la columna Foto sube una foto sin abrir el editor
 $('#tbLista').addEventListener('click',e=>{const b=e.target.closest('[data-subir-foto]');if(!b)return;e.stopPropagation();e.preventDefault();elegirFoto(b.dataset.subirFoto)},true);
