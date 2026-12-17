@@ -917,19 +917,28 @@ async function leerArchivo(file){const n=file.name.toLowerCase();
   if(n.endsWith('.pdf')){await libPdf();const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const L=[];
     for(let i=1;i<=pdf.numPages;i++){const tc=await (await pdf.getPage(i)).getTextContent();const rows=[];
       tc.items.forEach(it=>{if(!it.str||!it.str.trim())return;const y=it.transform[5];let r=rows.find(r=>Math.abs(r.y-y)<3);if(!r){r={y,items:[]};rows.push(r)}r.items.push({x:it.transform[4],s:it.str.trim()})});
-      rows.sort((a,b)=>b.y-a.y).forEach(r=>{r.items.sort((a,b)=>a.x-b.x);const c=r.items.map(i=>i.s);L.push({cells:c,vals:c,text:c.join('  ')})})}
+      rows.sort((a,b)=>b.y-a.y).forEach(r=>{r.items.sort((a,b)=>a.x-b.x);const c=r.items.map(i=>i.s);L.push({cells:c,vals:c,text:c.join('  '),pag:i,y:r.y})})}
     return L}
   return textoALineas(await file.text())}
 const colIdx=c=>{if(/^\d+$/.test(c))return +c-1;let n=0;for(const ch of c)n=n*26+(ch.charCodeAt(0)-64);return n-1};
 const NUMRE=/(?<![A-Za-z\d])\$?\s?\d[\d.,]*(?![A-Za-z\d%])(?!\s%)/g;
+// Precios marcados con moneda (USD 12,50 · U$S 3 · $ 1.200): si el renglón los tiene, se usan ésos y no pesos, medidas ni cantidades
+const MONRE=/(?:USD|U\$S|US\$|\$)\s*(\d[\d.,]*\d|\d)/gi;
+// Con coma decimal (USD 0,320 · USD 1.588,82) se lee al estilo argentino; si no, como siempre
+const numMon=x=>/^\d{1,3}(\.\d{3})*,\d+$|^\d+,\d+$/.test(x)?+x.replace(/\./g,'').replace(',','.'):parseNum(x);
+const conMoneda=t=>[...String(t||'').matchAll(MONRE)].map(m=>numMon(m[1])).filter(n=>n!=null&&n>0);
+const elegir=(ok,f)=>f.posicion==='primero'?ok[0]:f.posicion==='mayor'?Math.max(...ok):ok[ok.length-1];
 function precioEnLinea(line,codeN,f){
   if(f.columna&&line.xls)return parseNum(line.vals[colIdx(f.columna)]);
+  if(/CONSULT/i.test(line.text))return null;
+  const mon=conMoneda(line.text);if(mon.length)return elegir(mon,f);
+  if(f.conMoneda)return null;
   const idx=line.cells.findIndex(c=>normC(c)===codeN);
   const partes=idx>-1?line.vals.filter((_,i)=>i!==idx):line.text.split(/\s+/).filter(t=>normC(t)!==codeN);
   const nums=[];
   partes.forEach(v=>{if(typeof v==='number'){nums.push(v);return}String(v??'').replace(NUMRE,m=>{const n=parseNum(m);if(n!=null)nums.push(n);return m})});
   const ok=nums.filter(n=>n>0);if(!ok.length)return null;
-  return f.posicion==='primero'?ok[0]:f.posicion==='mayor'?Math.max(...ok):ok[ok.length-1]}
+  return elegir(ok,f)}
 function ajustar(v,f){if(+f.bonif)v=v*(1-(+f.bonif)/100);if(+f.extra)v=v*(1-(+f.extra)/100);if(f.conIva)v=v/(1+(+S.cfg.iva||0)/100);return r2(v)}
 function armarCambio(p,f,valor,doc,linea){
   const campo=f.campo==='precio'?'precio':'costo';
@@ -938,15 +947,25 @@ function armarCambio(p,f,valor,doc,linea){
     pvAntes:precioDe(p),pvDespues:precioDe(p2),doc:doc||'',linea:(linea||'').slice(0,140)}}
 function procesarLineas(f,lines){
   const porCod=new Map(S.productos.map(p=>[normC(p.codigo),p]));
-  const idx=new Map();lines.forEach((l,i)=>{const ks=new Set([...l.cells.map(normC),...l.text.split(/[\s|;\t]+/).map(normC)]);ks.forEach(k=>{if(k&&!idx.has(k))idx.set(k,i)})});
+  // Si un código aparece en varios renglones, gana el renglón donde está al principio (no el de un kit que lo menciona en su descripción)
+  const idx=new Map(),alPrincipio=new Set();lines.forEach((l,i)=>{const ini=new Set(l.cells.slice(0,2).map(c=>normC(String(c).trim().split(/\s+/)[0])));const ks=new Set([...l.cells.map(normC),...l.text.split(/[\s|;\t]+/).map(normC)]);ks.forEach(k=>{if(!k)return;if(!idx.has(k)||(ini.has(k)&&!alPrincipio.has(k))){idx.set(k,i);if(ini.has(k))alPrincipio.add(k)}})});
   const pares=parseReglas(f.reglas).map(r=>({...r,exp:true}));const ya=new Set(pares.map(p=>normC(p.mio)));
   if(f.auto)S.productos.forEach(p=>{if(!ya.has(normC(p.codigo)))pares.push({doc:p.codigo,mio:p.codigo,exp:false})});
   const cambios=[],faltan=[],sinProd=[],sinCambio=[];let iguales=0;
+  // Si el documento marca los precios con moneda (como las listas de Delta Plus), sólo cuentan ésos; y si el código quedó
+  // medio renglón corrido de su precio, se toma el renglón con precio más cercano de la misma página
+  if(lines.filter(l=>conMoneda(l.text).length).length>=5)f={...f,conMoneda:true};
+  const precioDe2=(li,codeN)=>{let v=precioEnLinea(lines[li],codeN,f);const l=lines[li];
+    if(v==null&&f.conMoneda&&l.y!=null&&!/CONSULT/i.test(l.text)){let mejor=null;
+      for(let j=Math.max(0,li-4);j<=Math.min(lines.length-1,li+4);j++){const o=lines[j];if(j===li||o.pag!==l.pag)continue;const d=Math.abs(o.y-l.y);
+        if(d<=12&&conMoneda(o.text).length&&(!mejor||d<mejor.d))mejor={d,j}}
+      if(mejor)v=elegir(conMoneda(lines[mejor.j].text),f)}
+    return v};
   // Se agrupan los códigos del documento de cada producto mío
   const grupos=new Map();for(const par of pares){const k=normC(par.mio);if(!grupos.has(k))grupos.set(k,{mio:par.mio,exp:par.exp,docs:[]});const g=grupos.get(k);if(!g.docs.includes(par.doc))g.docs.push(par.doc)}
   for(const g of grupos.values()){const p=porCod.get(normC(g.mio));if(!p){if(g.exp)sinProd.push(g.mio);continue}
     const hall=[];let sinPrecio=false;
-    for(const d of g.docs){const li=idx.get(normC(d));if(li==null)continue;const v=precioEnLinea(lines[li],normC(d),f);if(v==null){sinPrecio=true;continue}hall.push({d,li,v})}
+    for(const d of g.docs){const li=idx.get(normC(d));if(li==null)continue;const v=precioDe2(li,normC(d));if(v==null){sinPrecio=true;continue}hall.push({d,li,v})}
     if(!hall.length){if(g.exp)faltan.push({codigo:p.codigo,doc:g.docs.join(', '),descripcion:p.descripcion||'',motivo:sinPrecio?'la línea no tiene precio':'no aparece en el documento'});continue}
     // Si aparecen varios de sus códigos, se toma el precio más alto (para no quedar vendiendo por debajo del costo)
     const m=hall.reduce((a,b)=>b.v>a.v?b:a);const v=ajustar(m.v,f);
