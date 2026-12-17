@@ -282,6 +282,9 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
       </div>
       <div class="field" style="margin:16px 0 0"><label for="txtDoc">…o pegá el texto (mail, WhatsApp, lista escrita). Una línea por producto con su código y precio.</label>
       <textarea id="txtDoc" placeholder="GN9  $ 12.500&#10;BS-38 18.900,50"></textarea></div>
+      <div class="field" style="margin:16px 0 0"><label for="descExtra">Descuento extra que te hacen en esta compra (opcional)</label>
+      <div class="row" style="align-items:center"><input id="descExtra" inputmode="decimal" placeholder="0" style="max-width:120px"> <b>%</b></div>
+      <p class="small muted" id="descExtraAyuda" style="margin:8px 0 0">Se descuenta de todos los precios del documento, así en la lista queda tu costo real.</p></div>
     </div>
     <div class="card step">
       <h3><i>3</i>Buscar precios nuevos</h3>
@@ -893,7 +896,13 @@ function renderActualizar(){
   $('#resFuente').textContent=resumenFuente(f);
   $('#paso2').hidden=!!(f&&f.tipo==='porcentaje');
   $('#fileDoc').accept=f&&f.tipo==='excel'?'.xlsx,.xls,.csv,.ods':f&&f.tipo==='pdf'?'.pdf':'.pdf,.xlsx,.xls,.csv,.ods,.txt'}
-$('#selFuente').onchange=renderActualizar;
+$('#selFuente').onchange=()=>{renderActualizar();ayudaDescExtra()};
+function ayudaDescExtra(){const f=S.fuentes.find(x=>x.id===$('#selFuente').value)||{};const d=parseNum($('#descExtra').value)||0;const el=$('#descExtraAyuda');
+  if(!d){el.textContent='Se descuenta de todos los precios del documento, así en la lista queda tu costo real.';return}
+  if(d<0||d>=100){el.textContent='Poné un porcentaje entre 0 y 99.';return}
+  const b=+f.bonif||0,ej=10000*(1-b/100)*(1-d/100);
+  el.innerHTML=`Ejemplo: si el documento dice <b>$ 10.000</b>${b?`, con la bonificación de ${fmt(b,1)}% que ya tiene este documento y`:', con'} este ${fmt(d,1)}% extra se carga <b>${money(ej)}</b>${f.conIva?' (antes de sacarle el IVA)':''}.`}
+$('#descExtra').addEventListener('input',ayudaDescExtra);
 $('#bElegir').onclick=()=>$('#fileDoc').click();
 $('#fileDoc').onchange=e=>{S.archivo=e.target.files[0]||null;$('#nomArchivo').textContent=S.archivo?'Archivo: '+S.archivo.name:''};
 const drop=$('#drop');
@@ -921,7 +930,7 @@ function precioEnLinea(line,codeN,f){
   partes.forEach(v=>{if(typeof v==='number'){nums.push(v);return}String(v??'').replace(NUMRE,m=>{const n=parseNum(m);if(n!=null)nums.push(n);return m})});
   const ok=nums.filter(n=>n>0);if(!ok.length)return null;
   return f.posicion==='primero'?ok[0]:f.posicion==='mayor'?Math.max(...ok):ok[ok.length-1]}
-function ajustar(v,f){if(+f.bonif)v=v*(1-(+f.bonif)/100);if(f.conIva)v=v/(1+(+S.cfg.iva||0)/100);return r2(v)}
+function ajustar(v,f){if(+f.bonif)v=v*(1-(+f.bonif)/100);if(+f.extra)v=v*(1-(+f.extra)/100);if(f.conIva)v=v/(1+(+S.cfg.iva||0)/100);return r2(v)}
 function armarCambio(p,f,valor,doc,linea){
   const campo=f.campo==='precio'?'precio':'costo';
   const p2={...p};if(campo==='costo'){p2.costo=valor;if(f.moneda)p2.moneda=f.moneda}else{p2.precio=valor;p2.margen=null}
@@ -960,11 +969,13 @@ $('#bProcesar').onclick=async e=>{
   try{let r;
     if(f.tipo==='porcentaje'){if(vacio(f.porcentaje)){toast('Este documento no tiene porcentaje cargado');return}r=procesarPorcentaje(f)}
     else{let lines=[];if(S.archivo)lines=lines.concat(await leerArchivo(S.archivo));const t=$('#txtDoc').value.trim();if(t)lines=lines.concat(textoALineas(t));
-      if(!lines.length){toast('Cargá un archivo o pegá el texto');return}r=procesarLineas(f,lines)}
+      if(!lines.length){toast('Cargá un archivo o pegá el texto');return}
+      const extra=parseNum($('#descExtra').value)||0;if(extra<0||extra>=100){toast('El descuento extra tiene que ser entre 0 y 99%');return}
+      r=procesarLineas({...f,extra},lines);if(extra)r.descExtra=extra}
     if(!r.cambios.length&&!r.faltan.length&&!r.sinProd.length&&!(r.sinCambio||[]).length){toast('No encontré ningún código de tus reglas en el documento');return}
     const id='a'+Date.now().toString(36);
     await reintentar(()=>S.db.doc('actualizaciones/'+id).set({fecha:nowISO(),fuente:f.nombre,fuenteId:f.id,archivo:S.archivo?S.archivo.name:(f.tipo==='porcentaje'?'':'texto pegado'),origen:'página',estado:'pendiente',...r}));
-    S.actSel=id;S.excl=new Set();S.archivo=null;$('#fileDoc').value='';$('#nomArchivo').textContent='';$('#txtDoc').value='';location.hash='revisar'}
+    S.actSel=id;S.excl=new Set();S.archivo=null;$('#fileDoc').value='';$('#nomArchivo').textContent='';$('#txtDoc').value='';$('#descExtra').value='';ayudaDescExtra();location.hash='revisar'}
   catch(er){toast('No pude procesar: '+(er.message||er.code))}
   finally{b.disabled=false;b.textContent='Buscar precios nuevos'}};
 
@@ -990,7 +1001,7 @@ function renderRevisar(){
   const sel=C.filter(c=>!S.excl.has(c.codigo));
   const vis=S.soloAlertas?al:C;
   $('#revCont').innerHTML=`<div class="card">
-   <p class="muted small" style="margin:0 0 4px">${fechaHora(a.fecha)}${a.archivo?' · '+esc(a.archivo):''} · cargado desde ${esc(a.origen||'página')}</p><h2>${esc(a.fuente)}</h2>
+   <p class="muted small" style="margin:0 0 4px">${fechaHora(a.fecha)}${a.archivo?' · '+esc(a.archivo):''} · cargado desde ${esc(a.origen||'página')}</p>${+a.descExtra?`<p class="note small" style="margin:6px 0 10px">Con <b>${fmt(a.descExtra,1)}% de descuento extra</b> aplicado a los precios del documento.</p>`:''}<h2>${esc(a.fuente)}</h2>
    <div class="kpis"><div class="kpi"><b class="up">${sube.length}</b><span>suben · promedio ${prom(sube)}</span></div><div class="kpi"><b class="down">${baja.length}</b><span>bajan · promedio ${prom(baja)}</span></div>
    <div class="kpi"><b>${a.iguales||0}</b><span>sin cambios</span></div><div class="kpi" style="${al.length?'background:var(--warn)':''}"><b class="${al.length?'up':''}">${al.length}</b><span>para mirar (±25% o nuevos)</span></div></div>
    ${C.some(c=>c.aElegir)?`<div class="note aviso-falta" style="margin-bottom:12px"><b>⚠ ${C.filter(c=>c.aElegir).length} producto${C.filter(c=>c.aElegir).length===1?' tiene':'s tienen'} más de un precio en el documento</b> (por tener varios códigos en la regla). Tocá cada uno para elegir cuál usar o escribir otro valor:
@@ -1070,7 +1081,7 @@ $('#revCont').addEventListener('click',async e=>{const a=S.acts.find(x=>x.id===S
 /* ---------- historial ---------- */
 function renderHistorial(){const h=S.acts.filter(a=>a.estado!=='pendiente');
   $('#histCont').innerHTML=h.length?h.map(a=>{const ap=new Set(a.aplicados||[]);const C=(a.cambios||[]).filter(c=>a.estado!=='aplicada'||ap.has(c.codigo));
-    return `<details class="card" style="margin-bottom:12px"><summary>${fechaHora(a.aplicada||a.cerrada||a.fecha)} · ${esc(a.fuente)} · ${a.estado==='aplicada'?`<span style="color:var(--ok)">${ap.size} precios aplicados</span>`:'<span class="muted">descartada</span>'}</summary>
+    return `<details class="card" style="margin-bottom:12px"><summary>${fechaHora(a.aplicada||a.cerrada||a.fecha)} · ${esc(a.fuente)}${+a.descExtra?` · ${fmt(a.descExtra,1)}% extra`:''} · ${a.estado==='aplicada'?`<span style="color:var(--ok)">${ap.size} precios aplicados</span>`:'<span class="muted">descartada</span>'}</summary>
     <div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Código</th><th>Producto</th><th class="n">Antes</th><th class="n">Después</th><th class="n">Cambio</th></tr></thead><tbody>
     ${C.map(c=>{const p=pctDe(c);return `<tr><td><span class="code">${esc(c.codigo)}</span></td><td>${esc(c.descripcion)}</td><td class="n">${fmtVal(c.antes,c.antesMoneda||c.moneda)}</td><td class="n">${fmtVal(c.despues,c.moneda)}</td><td class="n ${p>0?'up':p<0?'down':''}">${p==null?'—':fmt(p,1)+'%'}</td></tr>`}).join('')}</tbody></table></div></details>`}).join('')
    :'<div class="card empty">Todavía no se aplicó ninguna actualización.</div>'}
