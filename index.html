@@ -2,6 +2,9 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<!-- Seguridad: la página sólo carga código y manda datos a estas direcciones. Si se suma una librería o servicio nuevo, agregarlo acá -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/exceljs@4.4.0/ https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/ https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/ https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/ https://cdn.sheetjs.com/xlsx-0.20.3/ https://casi-web.casi-web.workers.dev/js/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://casi.ar https://casi-web.casi-web.workers.dev; connect-src 'self' data: blob: https://alnudztgyaotiayuylod.supabase.co wss://alnudztgyaotiayuylod.supabase.co https://casi.ar https://casi-web.casi-web.workers.dev; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CASI · Lista de precios</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -362,13 +365,13 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 <div class="selbar" id="selBar" hidden><b id="selN"></b><button class="cel" id="bSelAccion"></button><button id="bSelDesc">Descontinuar</button><button id="bSelBorrar" class="borrar">Borrar</button><button id="bSelMsg" class="pri">✉ Armar mensaje</button><button id="bSelNo">Cancelar</button></div>
 <div id="toast" hidden role="status"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
 <script src="config.js"></script>
 <script src="acentos.js"></script>
 <script src="flex.js"></script>
 <script>/* Catálogo PDF: el generador y los datos vienen de la web de CASI */
 if(window.CASI_CONFIG&&CASI_CONFIG.webUrl){const s=document.createElement('script');s.src=CASI_CONFIG.webUrl.replace(/\/$/,'')+'/js/catalogo.js?v=4';s.defer=true;document.head.appendChild(s)}</script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -920,7 +923,7 @@ function textoALineas(t){return t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean
 async function leerArchivo(file){const n=file.name.toLowerCase();
   if(/\.(xlsx|xls|csv|ods)$/.test(n)){const wb=XLSX.read(await file.arrayBuffer());const L=[];
     wb.SheetNames.forEach(s=>XLSX.utils.sheet_to_json(wb.Sheets[s],{header:1,raw:true,defval:''}).forEach(r=>{const c=r.map(x=>String(x??'').trim());if(c.some(Boolean))L.push({cells:c,vals:r,xls:true,text:c.filter(Boolean).join('  ')})}));return L}
-  if(n.endsWith('.pdf')){await libPdf();const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const L=[];
+  if(n.endsWith('.pdf')){await libPdf();const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false/* un PDF no puede ejecutar código */}).promise;const L=[];
     for(let i=1;i<=pdf.numPages;i++){const tc=await (await pdf.getPage(i)).getTextContent();const rows=[];
       tc.items.forEach(it=>{if(!it.str||!it.str.trim())return;const y=it.transform[5];let r=rows.find(r=>Math.abs(r.y-y)<3);if(!r){r={y,items:[]};rows.push(r)}r.items.push({x:it.transform[4],s:it.str.trim()})});
       rows.sort((a,b)=>b.y-a.y).forEach(r=>{r.items.sort((a,b)=>a.x-b.x);const c=r.items.map(i=>i.s);L.push({cells:c,vals:c,text:c.join('  '),pag:i,y:r.y})})}
