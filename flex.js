@@ -27,6 +27,9 @@
     }
     return ant[b.length];
   }
+  // Descarte rápido (sin cambiar el resultado): cada cambio de letra altera a lo sumo 2 letras del conjunto
+  const letras = (w) => { let m = 0; for (let i = 0; i < w.length; i++) { const c = w.charCodeAt(i); m |= 1 << (c > 96 ? c - 97 : 26 + (c & 3)); } return m; };
+  const lejos = (m, n, max) => { let x = m ^ n, k = 0; while (x) { x &= x - 1; if (++k > 2 * max) return true; } return false; };
   const tolerancia = (n) => (n <= 3 ? 0 : n <= 5 ? 1 : n <= 8 ? 2 : 3);
   // Otras formas de decir lo mismo (lo que se busca → cómo figura en la lista)
   const SINONIMOS = { lentes: ['anteojo'], gafas: ['anteojo'], barbijo: ['barbijo', 'mascarilla'], tapaboca: ['barbijo'], tapabocas: ['barbijo'],
@@ -39,9 +42,9 @@
   /** Arma el índice con todos los textos donde se busca. */
   function indice(textos) {
     const todo = textos.map(norm).join(' \n ');
-    const palabras = new Map(); // palabra → su sonido
-    for (const w of todo.split(/[^a-z0-9]+/)) if (w.length >= 3 && !/^\d+$/.test(w) && !palabras.has(w)) palabras.set(w, sonido(w));
-    return { todo, palabras };
+    const palabras = new Map(), datos = []; // palabra → su sonido
+    for (const w of todo.split(/[^a-z0-9]+/)) if (w.length >= 3 && !/^\d+$/.test(w) && !palabras.has(w)) { const s = sonido(w); palabras.set(w, s); datos.push([w, s, letras(w), letras(s), new Map()]); }
+    return { todo, palabras, datos };
   }
 
   /** Para una palabra buscada devuelve las formas a buscar: ella misma si existe, o las más parecidas que existen.
@@ -68,12 +71,17 @@
     const max = tolerancia(t.length);
     let mejor = max + 1, lista = [];
     for (const v of variantes) {
-      const sv = sonido(v), extra = v === t ? 0 : 0.25;
-      for (const [w, sw] of idx.palabras) {
+      // el sonido suele quedar más corto que la palabra ("zzzzqq" suena "sq"): se le perdona según SU largo, si no se parece a cualquier cosa
+      const sv = sonido(v), ms = Math.min(max, tolerancia(sv.length)), extra = v === t ? 0 : 0.25;
+      const mv = letras(v), ml = letras(sv), n = v.length;
+      const porSonido = (x, mx) => { if (Math.abs(sv.length - x.length) > ms || lejos(ml, mx, ms)) return 99; const d = distancia(sv, x, ms); return d <= ms ? d : 99; };
+      for (const [w, sw, mw, ms2, cortes] of idx.datos) {
+        let corte = null; // cómo suena el comienzo de la palabra, para lo que se está escribiendo (se calcula una vez)
+        if (w.length > n && !(corte = cortes.get(n))) { const c = sonido(w.slice(0, n)); cortes.set(n, corte = [c, letras(c)]); }
         // la palabra entera, o su comienzo (si todavía se está escribiendo)
         const d = extra + Math.min(
-          distancia(sv, sw, max), distancia(v, w, max),
-          w.length > v.length ? distancia(sv, sonido(w.slice(0, v.length)), max) + 0.5 : 99,
+          porSonido(sw, ms2), lejos(mv, mw, max) ? max + 1 : distancia(v, w, max),
+          corte ? porSonido(corte[0], corte[1]) + 0.5 : 99,
         );
         if (d < mejor) { mejor = d; lista = [w]; } else if (d === mejor && d <= max && !lista.includes(w)) lista.push(w);
       }
