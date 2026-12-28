@@ -32,6 +32,7 @@ Tablas `productos`, `fuentes`, `actualizaciones`, `config`, `publico`: todas `(i
 ## Vínculo con la web de CASI
 - La web (Cloudflare, repo local `Downloads/casi-web`) lee de esta lista SKU, descripción, categoría y sin stock (función `lista_para_web`, ver `supabase/acceso-web.sql`, gitignored porque tiene la clave). Manda la lista: nombre y código se editan acá.
 - `acentos.js`: corrige tildes y errores de tipeo al guardar/importar productos.
+- `pruebas/lista.mjs`: prueba la lista con una base de mentira (cortes, guardados que fallan, precios con dólar real). Correrla antes de publicar.
 - Columna Foto: sale de `webUrl` (config.js) + `/api/fotos-lista`.
 
 ## Avisos
